@@ -26,7 +26,9 @@ export const queryMockLLM = (query: string, lang: 'EN' | 'KN'): LLMResponse => {
                       lowercaseQuery.includes('priyadh') || 
                       lowercaseQuery.includes('priyah') || 
                       lowercaseQuery.includes('transaction') || 
-                      lowercaseQuery.includes('transfers');
+                      lowercaseQuery.includes('transfers') ||
+                      lowercaseQuery.includes('apex') ||
+                      lowercaseQuery.includes('apexx');
 
   // Scenario 3 Keywords: Jayanagar, repeat, offender, Munna, Jagdish, burglary, housebreaking, lock
   const isScenario3 = lowercaseQuery.includes('jayanagar') || 

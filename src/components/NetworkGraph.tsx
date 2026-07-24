@@ -58,87 +58,88 @@ export default function NetworkGraph() {
         // 1. Repulsion force between all nodes (Coulomb-like force)
         for (let i = 0; i < nextNodes.length; i++) {
           for (let j = i + 1; j < nextNodes.length; j++) {
-            const n1 = nextNodes[i];
-            const n2 = nextNodes[j];
-            const dx = n2.x - n1.x;
-            const dy = n2.y - n1.y;
+            const dx = nextNodes[j].x - nextNodes[i].x;
+            const dy = nextNodes[j].y - nextNodes[i].y;
             const dist = Math.sqrt(dx * dx + dy * dy) || 1;
             
-            // Push threshold
-            if (dist < 180) {
-              const force = (180 - dist) * 0.08;
+            // Minimum distance to prevent overlapping
+            const minDist = (nextNodes[i].val + nextNodes[j].val) * 2;
+            if (dist < minDist) {
+              const force = (minDist - dist) * 0.15;
               const fx = (dx / dist) * force;
               const fy = (dy / dist) * force;
               
-              if (n1.id !== draggedNodeId) {
-                n1.vx -= fx;
-                n1.vy -= fy;
+              if (nextNodes[j].id !== draggedNodeId) {
+                nextNodes[j].x += fx;
+                nextNodes[j].y += fy;
               }
-              if (n2.id !== draggedNodeId) {
-                n2.vx += fx;
-                n2.vy += fy;
+              if (nextNodes[i].id !== draggedNodeId) {
+                nextNodes[i].x -= fx;
+                nextNodes[i].y -= fy;
+              }
+            } else {
+              // Standard repulsion
+              const force = 300 / (dist * dist);
+              const fx = (dx / dist) * force;
+              const fy = (dy / dist) * force;
+              
+              if (nextNodes[j].id !== draggedNodeId) {
+                nextNodes[j].vx += fx;
+                nextNodes[j].vy += fy;
+              }
+              if (nextNodes[i].id !== draggedNodeId) {
+                nextNodes[i].vx -= fx;
+                nextNodes[i].vy -= fy;
               }
             }
           }
         }
 
         // 2. Attraction force along links (Hooke's Law spring force)
-        links.forEach(link => {
+        links.forEach((link) => {
           const sourceNode = nextNodes.find(n => n.id === link.source);
           const targetNode = nextNodes.find(n => n.id === link.target);
           if (!sourceNode || !targetNode) return;
-
+          
           const dx = targetNode.x - sourceNode.x;
           const dy = targetNode.y - sourceNode.y;
           const dist = Math.sqrt(dx * dx + dy * dy) || 1;
           
-          // Desired link length
-          const targetDist = 90;
-          const springStrength = 0.04;
-          const force = (dist - targetDist) * springStrength;
-          
+          const springLength = 80;
+          const force = (dist - springLength) * 0.035;
           const fx = (dx / dist) * force;
           const fy = (dy / dist) * force;
 
-          if (sourceNode.id !== draggedNodeId) {
-            sourceNode.vx += fx;
-            sourceNode.vy += fy;
-          }
           if (targetNode.id !== draggedNodeId) {
             targetNode.vx -= fx;
             targetNode.vy -= fy;
           }
+          if (sourceNode.id !== draggedNodeId) {
+            sourceNode.vx += fx;
+            sourceNode.vy += fy;
+          }
         });
 
-        // 3. Central gravity pulling nodes to the center
+        // 3. Gravity pulling nodes toward the canvas center
         const centerX = width / 2;
         const centerY = height / 2;
-        nextNodes.forEach(node => {
+        nextNodes.forEach((node) => {
           if (node.id === draggedNodeId) return;
-          
+
           const dx = centerX - node.x;
           const dy = centerY - node.y;
-          node.vx += dx * 0.015;
-          node.vy += dy * 0.015;
-        });
+          node.vx += dx * 0.003;
+          node.vy += dy * 0.003;
 
-        // 4. Apply velocities & friction (damping)
-        nextNodes.forEach(node => {
-          if (node.id === draggedNodeId) return;
-          
+          // Apply velocity and drag (friction)
           node.x += node.vx;
           node.y += node.vy;
-          
-          // Friction
           node.vx *= 0.72;
           node.vy *= 0.72;
 
-          // Keep within container bounds
-          const padding = 30;
-          if (node.x < padding) { node.x = padding; node.vx = 0; }
-          if (node.x > width - padding) { node.x = width - padding; node.vx = 0; }
-          if (node.y < padding) { node.y = padding; node.vy = 0; }
-          if (node.y > height - padding) { node.y = height - padding; node.vy = 0; }
+          // Keep nodes within canvas boundaries
+          node.x = Math.max(node.val, Math.min(width - node.val, node.x));
+          node.y = Math.max(node.val, Math.min(height - node.val, node.y));
         });
 
         return nextNodes;
@@ -151,23 +152,24 @@ export default function NetworkGraph() {
     return () => cancelAnimationFrame(animId);
   }, [nodes.length, links, draggedNodeId]);
 
-  // Handle Drag Events
-  const handleMouseDown = (e: React.MouseEvent<any>, nodeId: string) => {
-    setDraggedNodeId(nodeId);
+  // Handle Node Drag mechanics
+  const handleMouseDown = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    setDraggedNodeId(id);
   };
 
-  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!draggedNodeId) return;
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!draggedNodeId || !containerRef.current) return;
     
-    // Calculate cursor position inside SVG
-    const svg = e.currentTarget;
-    const rect = svg.getBoundingClientRect();
+    const rect = containerRef.current.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * width;
     const y = ((e.clientY - rect.top) / rect.height) * height;
 
-    setNodes(currentNodes => 
-      currentNodes.map(node => 
-        node.id === draggedNodeId ? { ...node, x, y, vx: 0, vy: 0 } : node
+    setNodes((currentNodes) =>
+      currentNodes.map((node) =>
+        node.id === draggedNodeId
+          ? { ...node, x, y, vx: 0, vy: 0 }
+          : node
       )
     );
   };
@@ -178,24 +180,20 @@ export default function NetworkGraph() {
 
   const handleNodeClick = (node: SimulatedNode) => {
     setSelectedNode(node);
-    
-    // If it's a Case/FIR, select it in the store
     if (node.type === 'fir') {
       setSelectedFIR(node.details);
     }
   };
 
-  // Node Color mapping
   const getNodeColor = (type: string, isSelected: boolean) => {
-    if (isSelected) return '#38bdf8'; // Cyan border on selection
-    
+    if (isSelected) return '#0284c7'; // Glowing Sky Blue for selected
     switch (type) {
-      case 'fir': return '#0284c7'; // Deep Blue
       case 'suspect': return '#e11d48'; // Rose Red
-      case 'bank_account': return '#d97706'; // Amber/Gold
-      case 'vehicle': return '#7c3aed'; // Purple
-      case 'victim': return '#059669'; // Emerald
-      default: return '#4b5563';
+      case 'fir': return '#0369a1'; // Sky Blue Dark
+      case 'bank_account': return '#d97706'; // Amber Gold
+      case 'vehicle': return '#7c3aed'; // Violet
+      case 'victim': return '#059669'; // Emerald Green
+      default: return '#94a3b8';
     }
   };
 
@@ -206,17 +204,17 @@ export default function NetworkGraph() {
   };
 
   return (
-    <div ref={containerRef} className="w-full h-full relative overflow-hidden bg-slate-950/60 rounded-xl border border-slate-800 flex flex-col">
+    <div ref={containerRef} className="w-full h-full relative overflow-hidden bg-white rounded-xl border border-slate-200 flex flex-col shadow-sm">
       {/* Legend Banner */}
-      <div className="absolute top-3 left-3 flex flex-wrap gap-3 bg-slate-900/90 border border-slate-800 rounded-lg p-2 text-[10px] text-slate-400 z-10 backdrop-blur-sm">
-        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-600 block shadow-sm shadow-rose-500/50" /> Suspect</div>
-        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-sky-600 block shadow-sm shadow-sky-500/50" /> FIR/Case</div>
-        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-600 block shadow-sm shadow-amber-500/50" /> Bank Account</div>
-        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-600 block shadow-sm shadow-violet-500/50" /> Vehicle</div>
-        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 block shadow-sm shadow-emerald-500/50" /> Victim</div>
+      <div className="absolute top-3 left-3 flex flex-wrap gap-3 bg-slate-50/90 border border-slate-200 rounded-lg p-2 text-[10px] text-slate-500 z-10 backdrop-blur-sm">
+        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-600 block shadow-sm" /> Suspect</div>
+        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-sky-700 block shadow-sm" /> FIR/Case</div>
+        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-600 block shadow-sm" /> Bank Account</div>
+        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-600 block shadow-sm" /> Vehicle</div>
+        <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 block shadow-sm" /> Victim</div>
       </div>
 
-      <div className="absolute top-3 right-3 bg-slate-900/90 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-400 z-10 backdrop-blur-sm">
+      <div className="absolute top-3 right-3 bg-slate-50/90 border border-slate-200 rounded-lg px-2 py-1 text-[10px] text-slate-500 z-10 backdrop-blur-sm">
         Click to Inspect • Drag to Re-organize
       </div>
 
@@ -245,7 +243,7 @@ export default function NetworkGraph() {
                 y1={sourceNode.y}
                 x2={targetNode.x}
                 y2={targetNode.y}
-                stroke={isHighlighted ? (isTransaction ? '#fbbf24' : '#64748b') : '#1e293b'}
+                stroke={isHighlighted ? (isTransaction ? '#d97706' : '#0284c7') : '#cbd5e1'}
                 strokeWidth={isHighlighted ? (isTransaction ? 3 : 2) : 0.8}
                 strokeDasharray={isTransaction ? "4 4" : undefined}
                 className="transition-all duration-300"
@@ -311,10 +309,10 @@ export default function NetworkGraph() {
                 <text
                   dy={node.val + 13}
                   textAnchor="middle"
-                  fill={isHighlighted ? "#f8fafc" : "#64748b"}
+                  fill={isHighlighted ? "#0f172a" : "#94a3b8"}
                   fontSize={isSelected ? "11px" : "9px"}
                   fontWeight={isSelected ? "bold" : "normal"}
-                  className="transition-all duration-300 pointer-events-none drop-shadow-md"
+                  className="transition-all duration-300 pointer-events-none"
                 >
                   {labelText}
                 </text>
@@ -327,43 +325,43 @@ export default function NetworkGraph() {
       {/* Floating Hover Tooltip */}
       {hoveredNode && (
         <div
-          className="absolute bottom-4 left-4 bg-slate-900/95 border border-slate-800 rounded-lg p-3 max-w-xs text-xs text-slate-300 shadow-lg pointer-events-none backdrop-blur-md glow-cyan/15 animate-fade-in z-20"
+          className="absolute bottom-4 left-4 bg-white border border-slate-200 rounded-lg p-3 max-w-xs text-xs text-slate-700 shadow-lg pointer-events-none animate-fade-in z-20"
         >
-          <div className="font-bold border-b border-slate-800 pb-1.5 mb-1.5 flex items-center justify-between gap-4">
-            <span className="text-white">
+          <div className="font-bold border-b border-slate-100 pb-1.5 mb-1.5 flex items-center justify-between gap-4">
+            <span className="text-slate-900">
               {role === 'Analyst' && hoveredNode.type === 'suspect' ? maskPII(hoveredNode.label) : hoveredNode.label}
             </span>
-            <span className="uppercase text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+            <span className="uppercase text-[9px] px-1.5 py-0.5 rounded bg-slate-50 text-slate-500 border border-slate-200">
               {hoveredNode.type}
             </span>
           </div>
-          <div className="space-y-1 text-slate-400">
+          <div className="space-y-1 text-slate-500">
             {hoveredNode.type === 'fir' && (
               <>
-                <div><span className="text-slate-500">Major Head:</span> {hoveredNode.details.CrimeMajorHead}</div>
-                <div><span className="text-slate-500">Minor Head:</span> {hoveredNode.details.CrimeMinorHead}</div>
-                <div><span className="text-slate-500">Station:</span> {hoveredNode.details.PoliceStation}</div>
-                <div><span className="text-slate-500">Status:</span> {hoveredNode.details.CaseStatus}</div>
+                <div><span className="text-slate-400">Major Head:</span> {hoveredNode.details.CrimeMajorHead}</div>
+                <div><span className="text-slate-400">Minor Head:</span> {hoveredNode.details.CrimeMinorHead}</div>
+                <div><span className="text-slate-400">Station:</span> {hoveredNode.details.PoliceStation}</div>
+                <div><span className="text-slate-400">Status:</span> {hoveredNode.details.CaseStatus}</div>
               </>
             )}
             {hoveredNode.type === 'suspect' && (
               <>
-                <div><span className="text-slate-500">Age/Gender:</span> {hoveredNode.details.AgeYear} / {hoveredNode.details.Gender}</div>
-                <div><span className="text-slate-500">Risk Score:</span> <span className="text-rose-400 font-bold">{hoveredNode.details.RiskScore.overall}%</span></div>
-                <div><span className="text-slate-500">M.O:</span> {hoveredNode.details.ModusOperandi.slice(0, 50)}...</div>
+                <div><span className="text-slate-400">Age/Gender:</span> {hoveredNode.details.AgeYear} / {hoveredNode.details.Gender}</div>
+                <div><span className="text-slate-400">Risk Score:</span> <span className="text-rose-600 font-bold">{hoveredNode.details.RiskScore.overall}%</span></div>
+                <div><span className="text-slate-400">M.O:</span> {hoveredNode.details.ModusOperandi.slice(0, 50)}...</div>
               </>
             )}
             {hoveredNode.type === 'bank_account' && (
               <>
-                <div><span className="text-slate-500">Holder:</span> {role === 'Analyst' ? maskPII(hoveredNode.details.HolderName) : hoveredNode.details.HolderName}</div>
-                <div><span className="text-slate-500">Bank:</span> {hoveredNode.details.BankName}</div>
-                <div><span className="text-slate-500">Is Mule Account:</span> {hoveredNode.details.IsMule ? 'YES' : 'NO'}</div>
+                <div><span className="text-slate-400">Holder:</span> {role === 'Analyst' ? maskPII(hoveredNode.details.HolderName) : hoveredNode.details.HolderName}</div>
+                <div><span className="text-slate-400">Bank:</span> {hoveredNode.details.BankName}</div>
+                <div><span className="text-slate-400">Is Mule Account:</span> {hoveredNode.details.IsMule ? 'YES' : 'NO'}</div>
               </>
             )}
             {hoveredNode.type === 'vehicle' && (
               <>
-                <div><span className="text-slate-500">Model:</span> {hoveredNode.details.Color} {hoveredNode.details.MakeModel}</div>
-                <div><span className="text-slate-500">Owner:</span> {role === 'Analyst' ? maskPII(hoveredNode.details.OwnerName) : hoveredNode.details.OwnerName}</div>
+                <div><span className="text-slate-400">Model:</span> {hoveredNode.details.Color} {hoveredNode.details.MakeModel}</div>
+                <div><span className="text-slate-400">Owner:</span> {role === 'Analyst' ? maskPII(hoveredNode.details.OwnerName) : hoveredNode.details.OwnerName}</div>
               </>
             )}
           </div>

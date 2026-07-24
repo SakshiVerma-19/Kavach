@@ -28,6 +28,10 @@ interface CrimeStore {
   ttsActive: boolean;
   filters: FilterState;
   
+  // Authentication States
+  isAuthenticated: boolean;
+  currentUser: { name: string; badgeId: string; role: UserRole } | null;
+
   // Setters
   setRole: (role: UserRole) => void;
   setLanguage: (lang: 'EN' | 'KN') => void;
@@ -39,6 +43,8 @@ interface CrimeStore {
   clearChat: () => void;
   setTtsActive: (active: boolean) => void;
   setFilters: (filters: Partial<FilterState>) => void;
+  loginUser: (badgeId: string, role: UserRole, name: string) => void;
+  logoutUser: () => void;
   resetAll: () => void;
 }
 
@@ -47,7 +53,7 @@ const INITIAL_MESSAGES: ChatMessage[] = [
     id: 'msg-init',
     sender: 'ai',
     text: "Welcome to KAVACH (Knowledge-Augmented Visual & Analytics Crime Hub). Under Investigator Clearance Level, access is granted. Choose a scenario or query the system using text or speech in English/Kannada.",
-    timestamp: new Date().toLocaleTimeString(),
+    timestamp: "SYSTEM RECON",
   }
 ];
 
@@ -65,6 +71,10 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
     severity: 'all',
     timeRange: 'all',
   },
+  
+  // Auth initial state
+  isAuthenticated: false,
+  currentUser: null,
 
   setRole: (role) => set({ role }),
   setLanguage: (language) => set({ language }),
@@ -132,6 +142,26 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
   setTtsActive: (ttsActive) => set({ ttsActive }),
   setFilters: (filters) => set((state) => ({ filters: { ...state.filters, ...filters } })),
   
+  loginUser: (badgeId, role, name) => set({
+    isAuthenticated: true,
+    currentUser: { badgeId, role, name },
+    role: role
+  }),
+
+  logoutUser: () => set({
+    isAuthenticated: false,
+    currentUser: null,
+    activeScenario: null,
+    selectedNode: null,
+    selectedFIR: null,
+    messages: INITIAL_MESSAGES,
+    filters: {
+      crimeType: 'all',
+      severity: 'all',
+      timeRange: 'all',
+    }
+  }),
+
   resetAll: () => set({
     activeScenario: null,
     selectedNode: null,

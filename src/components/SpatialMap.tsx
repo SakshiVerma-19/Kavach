@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useCrimeStore } from '@/app/store/useCrimeStore';
-import { MOCK_FIR_DATABASE, FIR, maskPII, LOCATION_COORDINATES } from '@/data/crimeDatabase';
+import { MOCK_FIR_DATABASE, maskPII, LOCATION_COORDINATES } from '@/data/crimeDatabase';
 import L from 'leaflet';
 
 export default function SpatialMap() {
@@ -27,8 +27,8 @@ export default function SpatialMap() {
       maxZoom: 16
     });
 
-    // Dark Matter tile layer matches command center theme
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    // CartoDB Positron tile layer matches modern light theme
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
       subdomains: 'abcd',
       maxZoom: 20
@@ -96,15 +96,15 @@ export default function SpatialMap() {
     // Plot cases on map
     filteredCases.forEach((item) => {
       const isHeinous = item.GravityOffence === 'Heinous';
-      const color = isHeinous ? '#f43f5e' : '#38bdf8'; // Rose for Heinous, Cyan for Non-Heinous
+      const color = isHeinous ? '#e11d48' : '#0284c7'; // Rose Red for Heinous, Sky Blue for Non-Heinous
       
       const marker = L.circleMarker([item.latitude, item.longitude], {
-        radius: isHeinous ? 10 : 7,
+        radius: isHeinous ? 9 : 6,
         fillColor: color,
         color: '#ffffff',
-        weight: 1,
-        opacity: 0.8,
-        fillOpacity: 0.6
+        weight: 1.5,
+        opacity: 0.9,
+        fillOpacity: 0.7
       });
 
       // Interactive Popup
@@ -113,14 +113,14 @@ export default function SpatialMap() {
       const complainantName = isAnalyst ? maskPII(item.Complainant.ComplainantName) : item.Complainant.ComplainantName;
 
       const popupContent = `
-        <div style="font-family: sans-serif; font-size: 11px; padding: 2px;">
-          <h4 style="margin: 0 0 5px 0; color: ${color}; font-weight: bold;">
+        <div style="font-family: sans-serif; font-size: 11px; padding: 2px; color: #1e293b;">
+          <h4 style="margin: 0 0 5px 0; color: ${color}; font-weight: bold; font-size: 12px;">
             FIR No: ${item.CaseNo} (${item.GravityOffence})
           </h4>
-          <div style="margin-bottom: 3px;"><strong>Station:</strong> ${item.PoliceStation}</div>
-          <div style="margin-bottom: 3px;"><strong>Offence:</strong> ${item.CrimeMinorHead} (${item.CrimeMajorHead})</div>
-          <div style="margin-bottom: 3px;"><strong>Complainant:</strong> ${complainantName}</div>
-          <div style="margin-top: 5px; color: #cbd5e1; max-height: 80px; overflow-y: auto;">
+          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Station:</strong> ${item.PoliceStation}</div>
+          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Offence:</strong> ${item.CrimeMinorHead} (${item.CrimeMajorHead})</div>
+          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Complainant:</strong> ${complainantName}</div>
+          <div style="margin-top: 5px; color: #475569; max-height: 80px; overflow-y: auto; border-t: 1px solid #cbd5e1; pt: 5px;">
             <strong>Facts:</strong> ${facts.slice(0, 120)}...
           </div>
         </div>
@@ -141,9 +141,9 @@ export default function SpatialMap() {
         // Koramangala Skimming Prediction Area
         heatOverlayRef.current = L.circle([LOCATION_COORDINATES.Koramangala.lat, LOCATION_COORDINATES.Koramangala.lng], {
           radius: 400,
-          color: '#f43f5e',
-          fillColor: '#f43f5e',
-          fillOpacity: 0.15,
+          color: '#e11d48',
+          fillColor: '#e11d48',
+          fillOpacity: 0.1,
           weight: 1,
           dashArray: '5, 5'
         }).addTo(map);
@@ -151,9 +151,9 @@ export default function SpatialMap() {
         // Jayanagar Burglary Prediction Area
         heatOverlayRef.current = L.circle([LOCATION_COORDINATES.Jayanagar.lat, LOCATION_COORDINATES.Jayanagar.lng], {
           radius: 500,
-          color: '#f59e0b', // Yellow hotspot
-          fillColor: '#f59e0b',
-          fillOpacity: 0.15,
+          color: '#d97706', // Yellow hotspot
+          fillColor: '#d97706',
+          fillOpacity: 0.1,
           weight: 1,
           dashArray: '5, 5'
         }).addTo(map);
@@ -172,13 +172,13 @@ export default function SpatialMap() {
   }, [activeScenario, filters, role, activeOverlay]);
 
   return (
-    <div className="w-full h-full flex flex-col bg-slate-950/60 rounded-xl border border-slate-800 p-4 gap-4">
+    <div className="w-full h-full flex flex-col bg-white rounded-xl border border-slate-200 p-4 gap-4 shadow-sm">
       {/* Map Header with Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-3">
         <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-          <h3 className="text-sm font-semibold tracking-wider text-slate-300">
-            GIS Spatial Analytics Engine
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <h3 className="text-xs font-bold tracking-widest text-slate-700 uppercase">
+            GIS Spatial Analytics
           </h3>
         </div>
 
@@ -187,7 +187,7 @@ export default function SpatialMap() {
           <select
             value={filters.crimeType}
             onChange={(e) => setFilters({ crimeType: e.target.value })}
-            className="bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-slate-300 focus:outline-none focus:border-neon-cyan cursor-pointer"
+            className="bg-white border border-slate-200 rounded px-2.5 py-1.5 text-slate-600 focus:outline-none focus:border-sky-500 cursor-pointer shadow-sm text-[11px]"
           >
             <option value="all">All Crime Heads</option>
             <option value="cyber crime">Cyber Crime</option>
@@ -199,7 +199,7 @@ export default function SpatialMap() {
           <select
             value={filters.timeRange}
             onChange={(e) => setFilters({ timeRange: e.target.value })}
-            className="bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-slate-300 focus:outline-none focus:border-neon-cyan cursor-pointer"
+            className="bg-white border border-slate-200 rounded px-2.5 py-1.5 text-slate-600 focus:outline-none focus:border-sky-500 cursor-pointer shadow-sm text-[11px]"
           >
             <option value="all">All Hours</option>
             <option value="day">Day Shift (06:00 - 18:00)</option>
@@ -208,10 +208,10 @@ export default function SpatialMap() {
 
           <button
             onClick={() => setActiveOverlay(!activeOverlay)}
-            className={`px-3 py-1.5 rounded border transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded border transition-all cursor-pointer text-[11px] font-bold ${
               activeOverlay 
-                ? 'bg-rose-500/25 border-rose-500 text-neon-rose font-medium' 
-                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'bg-rose-55 border-rose-200 text-rose-700 bg-rose-50' 
+                : 'bg-white border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50'
             }`}
           >
             Predictive Hotspots: {activeOverlay ? 'ON' : 'OFF'}
@@ -221,11 +221,11 @@ export default function SpatialMap() {
 
       {/* Warning Banner */}
       {activeOverlay && (
-        <div className="bg-rose-950/40 border border-rose-800/40 text-neon-rose p-2.5 rounded-lg text-[11px] flex items-center justify-between gap-3 animate-pulse glow-rose/10">
-          <div className="flex items-center gap-2 font-semibold">
+        <div className="bg-rose-50 border border-rose-100 text-rose-800 p-2.5 rounded-lg text-[10px] flex items-center justify-between gap-3 shadow-inner">
+          <div className="flex items-center gap-2 font-bold leading-normal">
             <span>[WARNING: PREDICTIVE THREAT RUNNING]</span>
-            <span className="text-slate-400 font-normal">
-              ATM Skimming vectors project 85% probability in Koramangala between 11PM-3AM this weekend. Increase patrolling.
+            <span className="text-slate-500 font-normal">
+              ATM Skimming vectors project 85% probability in Koramangala this weekend. Patrol units dispatched.
             </span>
           </div>
         </div>
@@ -234,7 +234,7 @@ export default function SpatialMap() {
       {/* Map Container Element */}
       <div 
         ref={mapContainerRef} 
-        className="flex-1 w-full rounded-lg border border-slate-800 relative z-0" 
+        className="flex-1 w-full rounded-lg border border-slate-200 relative z-0 shadow-inner" 
         style={{ minHeight: "360px" }}
       />
     </div>

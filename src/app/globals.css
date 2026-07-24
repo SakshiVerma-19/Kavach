@@ -2,23 +2,27 @@
 @import "leaflet/dist/leaflet.css";
 
 :root {
-  --background: #0b0f19;
-  --foreground: #f8fafc;
-  
-  --panel-bg: #1e293b;
-  --panel-border: #334155;
-  
-  --neon-cyan: #38bdf8;
-  --neon-cyan-glow: rgba(56, 189, 248, 0.4);
-  
-  --neon-rose: #f43f5e;
-  --neon-rose-glow: rgba(244, 63, 94, 0.4);
-  
-  --neon-green: #10b981;
-  --neon-green-glow: rgba(16, 185, 129, 0.4);
-  
-  --neon-yellow: #f59e0b;
-  --neon-yellow-glow: rgba(245, 158, 11, 0.4);
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+
+  --panel-bg: #ffffff;
+  --panel-border: #cbd5e1;
+
+  --neon-cyan: #0284c7;
+  /* Sky Blue */
+  --neon-cyan-glow: rgba(2, 132, 199, 0.2);
+
+  --neon-rose: #e11d48;
+  /* Rose Red */
+  --neon-rose-glow: rgba(225, 29, 72, 0.2);
+
+  --neon-green: #059669;
+  /* Emerald */
+  --neon-green-glow: rgba(5, 150, 105, 0.2);
+
+  --neon-yellow: #d97706;
+  /* Amber Gold */
+  --neon-yellow-glow: rgba(217, 119, 6, 0.2);
 }
 
 @theme {
@@ -37,121 +41,117 @@ body {
   color: var(--foreground);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
+  font-size: 15px;
+  font-weight: 500;
 }
 
-/* Custom Neon Glow Styles */
+/* Custom Glow Styles - Adapted for Light Theme */
 .glow-cyan {
-  box-shadow: 0 0 10px var(--neon-cyan-glow), inset 0 0 4px var(--neon-cyan-glow);
+  box-shadow: 0 4px 12px var(--neon-cyan-glow);
   border-color: var(--neon-cyan);
 }
 
 .glow-rose {
-  box-shadow: 0 0 10px var(--neon-rose-glow), inset 0 0 4px var(--neon-rose-glow);
+  box-shadow: 0 4px 12px var(--neon-rose-glow);
   border-color: var(--neon-rose);
 }
 
 .glow-green {
-  box-shadow: 0 0 10px var(--neon-green-glow), inset 0 0 4px var(--neon-green-glow);
+  box-shadow: 0 4px 12px var(--neon-green-glow);
   border-color: var(--neon-green);
 }
 
 .glow-text-cyan {
-  text-shadow: 0 0 8px var(--neon-cyan-glow);
+  text-shadow: 0 0 1px rgba(2, 132, 199, 0.1);
 }
 
 .glow-text-rose {
-  text-shadow: 0 0 8px var(--neon-rose-glow);
+  text-shadow: 0 0 1px rgba(225, 29, 72, 0.1);
 }
 
-/* Custom Scanline Effect for Cyber Command Center feel */
-.scanlines {
-  position: relative;
-  overflow: hidden;
-}
-.scanlines::before {
-  content: " ";
-  display: block;
-  position: absolute;
-  top: 0; left: 0; bottom: 0; right: 0;
-  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
-  z-index: 10;
-  background-size: 100% 4px, 6px 100%;
-  pointer-events: none;
+/* Premium Command Center Cyber-Grid (adapted for light theme) */
+.cyber-grid {
+  background-image:
+    linear-gradient(to right, rgba(2, 132, 199, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(2, 132, 199, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 /* Custom scrollbars for panels */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
+
 ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: #f8fafc;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 3px;
+  background: #cbd5e1;
+  border-radius: 2px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: var(--neon-cyan);
 }
 
-/* Leaflet dark theme styling overrides */
+/* Leaflet light theme styling overrides */
 .leaflet-container {
-  background: #0b0f19 !important;
-  border-radius: 0.5rem;
+  background: #f8fafc !important;
+  border-radius: 0.75rem;
 }
+
 .leaflet-bar {
   border: 1px solid var(--panel-border) !important;
   background-color: var(--panel-bg) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
 }
+
 .leaflet-bar a {
   background-color: var(--panel-bg) !important;
   color: var(--foreground) !important;
   border-bottom: 1px solid var(--panel-border) !important;
 }
+
 .leaflet-bar a:hover {
-  background-color: #334155 !important;
+  background-color: #f1f5f9 !important;
   color: var(--neon-cyan) !important;
 }
+
 .leaflet-popup-content-wrapper {
   background-color: var(--panel-bg) !important;
   color: var(--foreground) !important;
-  border: 1px solid var(--neon-cyan) !important;
-  box-shadow: 0 0 10px var(--neon-cyan-glow) !important;
+  border: 1px solid var(--panel-border) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
+  border-radius: 8px !important;
 }
+
 .leaflet-popup-tip {
   background-color: var(--panel-bg) !important;
-  border-left: 1px solid var(--neon-cyan) !important;
-  border-bottom: 1px solid var(--neon-cyan) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
 }
 
 /* Microphone pulsing animation */
 @keyframes pulse {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.7);
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.4);
   }
+
   50% {
-    transform: scale(1.1);
-    box-shadow: 0 0 0 10px rgba(244, 63, 94, 0);
+    transform: scale(1.08);
+    box-shadow: 0 0 0 8px rgba(225, 29, 72, 0);
   }
 }
+
 .pulse-mic {
   animation: pulse 1.5s infinite;
 }
 
-@keyframes grid-move {
-  0% {
-    background-position: 0 0;
-  }
-  100% {
-    background-position: 40px 40px;
-  }
-}
-.cyber-grid {
-  background-image: 
-    linear-gradient(to right, rgba(56, 189, 248, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
-  background-size: 40px 40px;
-  animation: grid-move 20s linear infinite;
+/* Smooth collapsing panel transitions */
+.panel-transition {
+  transition: width 350ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease;
 }
