@@ -1,0 +1,14 @@
+{
+  "slate": [
+    {
+      "name": "project-kavach",
+      "source": "."
+    }
+  ],
+  "appsail": [
+    {
+      "source": "backend",
+      "name": "kavach-backend"
+    }
+  ]
+}

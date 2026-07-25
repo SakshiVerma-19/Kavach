@@ -20,16 +20,13 @@ app = FastAPI(
 # Enable CORS for frontend (Next.js runs on port 3000)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["*"], 
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# ----------------------------------------------------
 # PYDANTIC MODEL SCHEMAS
-# ----------------------------------------------------
-
 class LoginRequest(BaseModel):
     badgeId: str
     password: str
