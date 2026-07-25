@@ -260,6 +260,10 @@ def get_cases(db: Session = Depends(get_db)):
     # Auto-seed if empty
     seed_database(db)
     
+    # Pre-load lookups for fast resolving
+    units = {u.UnitID: u.UnitName for u in db.query(models.Unit).all()}
+    employees = {e.EmployeeID: e.FirstName for e in db.query(models.Employee).all()}
+    
     cases = db.query(models.CaseMaster).all()
     result = []
     
@@ -299,6 +303,18 @@ def get_cases(db: Session = Depends(get_db)):
                 "VictimPolice": vic.VictimPolice
             })
             
+        arrest_data = []
+        arrest_records = db.query(models.ArrestSurrender).filter_by(CaseMasterID=c.CaseMasterID).all()
+        for arr in arrest_records:
+            arrest_data.append({
+                "ArrestSurrenderID": arr.ArrestSurrenderID,
+                "ArrestSurrenderDate": arr.ArrestSurrenderDate.strftime("%Y-%m-%d") if arr.ArrestSurrenderDate else "",
+                "Location": units.get(arr.PoliceStationID, "Unknown Location"),
+                "IO": employees.get(arr.IOID, "Unknown Officer"),
+                "Status": "Arrested" if arr.ArrestSurrenderTypeID == 1 else "Surrendered" if arr.ArrestSurrenderTypeID == 2 else "Unknown",
+                "IsAccused": bool(arr.IsAccused)
+            })
+            
         result.append({
             "CaseMasterID": c.CaseMasterID,
             "CrimeNo": c.CrimeNo,
@@ -316,14 +332,14 @@ def get_cases(db: Session = Depends(get_db)):
             "BriefFactsKannada": c.BriefFactsKannada,
             "CaseStatus": c.CaseStatus,
             "Complainant": {
-                "ComplainantName": c.complainant.ComplainantName if c.complainant else "Unknown",
-                "AgeYear": c.complainant.AgeYear if c.complainant else 0,
-                "Occupation": c.complainant.Occupation if c.complainant else "Unspecified",
-                "Gender": c.complainant.Gender if c.complainant else "Male"
-            } if c.complainant else None,
+                "ComplainantName": c.complainants[0].ComplainantName if c.complainants else "Unknown",
+                "AgeYear": c.complainants[0].AgeYear if c.complainants else 0,
+                "Occupation": c.complainants[0].Occupation if c.complainants else "Unspecified",
+                "Gender": c.complainants[0].Gender if c.complainants else "Male"
+            } if c.complainants else None,
             "Victims": victims_data,
             "Accused": accused_data,
-            "ArrestSurrender": [],
+            "ArrestSurrender": arrest_data,
             "Chargesheet": {
                 "CSID": c.chargesheet.CSID,
                 "csdate": c.chargesheet.csdate.isoformat(),

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useCrimeStore } from '@/app/store/useCrimeStore';
 import { queryMockLLM } from '@/data/mockLLM';
-import { maskPII, MOCK_FIR_DATABASE } from '@/data/crimeDatabase';
+import { maskPII } from '@/data/crimeDatabase';
 import { Mic, MicOff, Volume2, VolumeX, Send, FileText, Globe, Trash2, Info, X } from 'lucide-react';
 import jsPDF from 'jspdf';
 
@@ -29,7 +29,8 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
     clearChat,
     setSelectedFIR,
     setSelectedNode,
-    setActiveTab
+    setActiveTab,
+    cases
   } = useCrimeStore();
 
   const [input, setInput] = useState('');
@@ -144,7 +145,7 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
   };
 
   const handleCitationClick = (cleanCitation: string) => {
-    const foundFir = MOCK_FIR_DATABASE.find(f => f.CrimeNo === cleanCitation);
+    const foundFir = cases.find(f => f.CrimeNo === cleanCitation);
     
     if (foundFir) {
       setSelectedFIR(foundFir);

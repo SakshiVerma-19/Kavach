@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { FIR, GraphNode } from '@/data/crimeDatabase';
+import { FIR, GraphNode, MOCK_FIR_DATABASE } from '@/data/crimeDatabase';
 
 export type UserRole = 'Investigator' | 'Analyst' | 'Supervisor' | 'Policymaker';
 
@@ -27,6 +27,10 @@ interface CrimeStore {
   messages: ChatMessage[];
   ttsActive: boolean;
   filters: FilterState;
+  
+  // Dynamic Live Database
+  cases: FIR[];
+  fetchCases: () => Promise<void>;
   
   // Authentication States
   isAuthenticated: boolean;
@@ -70,6 +74,23 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
     crimeType: 'all',
     severity: 'all',
     timeRange: 'all',
+  },
+  
+  // Dynamic Cases State
+  cases: [],
+  fetchCases: async () => {
+    try {
+      const response = await fetch('http://localhost:8000/api/cases');
+      if (response.ok) {
+        const data = await response.json();
+        set({ cases: data });
+      } else {
+        set({ cases: MOCK_FIR_DATABASE });
+      }
+    } catch (error) {
+      console.warn("FastAPI offline. Falling back to local mock crime database.", error);
+      set({ cases: MOCK_FIR_DATABASE });
+    }
   },
   
   // Auth initial state
