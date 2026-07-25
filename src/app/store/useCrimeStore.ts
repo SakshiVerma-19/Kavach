@@ -80,7 +80,7 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
   cases: [],
   fetchCases: async () => {
     try {
-      const response = await fetch('http://localhost:8000/api/cases');
+      const response = await fetch('https://kavach-backend-50044340370.development.catalystappsail.in/api/cases');
       if (response.ok) {
         const data = await response.json();
         set({ cases: data });

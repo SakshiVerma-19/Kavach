@@ -1,36 +1,99 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KAVACH: Knowledge-Augmented Visual and Analytics Crime Hub
 
-## Getting Started
+KAVACH is a decision support system and crime analytics platform designed for law enforcement agencies. It integrates a conversational intelligence engine with an interactive GIS mapping module and a physics-simulated entity network graph to analyze criminal syndicates, trace illegal transactions, and identify crime patterns.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Architecture
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The application is split into two primary layers:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Frontend (Next.js Application):** A React-based interface powered by Tailwind CSS, Leaflet for spatial maps, Zustand for state management, and HTML Canvas/SVG for network graph visualizations.
+2. **Backend (FastAPI Application):** A Python-based REST API that interfaces with an SQLite database via SQLAlchemy, providing endpoints for authentication, case retrieval, and chat query resolution.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## Features
 
-To learn more about Next.js, take a look at the following resources:
+### 1. Conversational Crime Intel Chat
+- Supports natural language text and speech inputs in both English and Kannada.
+- Integrates database-backed search to retrieve specific FIR/case details (e.g., searching for "case id: 001" or "explain case no 1").
+- Automatically generates structured Intelligence Reports highlighting case metadata, complainants, victims, accused suspects, and brief facts.
+- Gracefully falls back to a client-side mock LLM database router if the FastAPI backend is offline.
+- Sanitizes Personally Identifiable Information (PII) like phone numbers and bank account numbers for users logged in under the Analyst role.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 2. Entity Network Graph Workspace
+- A physics-simulated node-link graph visualizing relationships between Cases (FIRs), Suspects, Bank Accounts, Vehicles, and Victims.
+- Features dynamic search and filter controls to isolate specific entities (e.g., searching for "Munna Bhai" or a case number will hide all unrelated nodes and links).
+- Supports interactive selection focus: clicking on any node hides all nodes and links except the selected node and its direct neighbors.
+- Includes a graph spacing adjuster and click-to-reset canvas listeners.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 3. Spatial Mapping (GIS)
+- Real-time plotting of case locations on a Leaflet map.
+- Features filter parameters (crime head, minor head, severity) to dynamically visualize hot zones and spatial crime clusters.
 
-## Deploy on Vercel
+### 4. Crime Scenarios
+Pre-seeded high-fidelity scenarios representing real-world criminal patterns:
+- **Organized ATM Fraud Syndicate:** Skimming operations, card cloning, and vehicle associations.
+- **Cross-Border Money Trail:** Tracing layered transactions from victims through corporate shell accounts to offshore Seychelles accounts.
+- **High-Risk Repeat Burglary:** Night housebreaking patterns matching modus operandi (weekend targets, cut power lines).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Database Schema
+
+The SQLite database (`backend/kavach.db`) conforms to the following relational structure:
+- **CaseMaster:** The central entity storing Case IDs, 18-digit globally unique Crime Numbers (`CrimeNo`), local sequential Case Numbers (`CaseNo`), dates, coordinates, and case details.
+- **ComplainantDetails:** Links complainant biographical and occupational details to a case.
+- **Victim:** Links victims involved in a case.
+- **Accused:** Stores details on suspects, including phone numbers, modus operandi, risk parameters, socio-economic factors, and syndicate roles (e.g., Mule or Kingpin).
+- **ArrestSurrender:** Logs arrest details, surrender types, locations, and Investigating Officers (IO).
+- **ChargesheetDetails:** Tracks chargesheet registration dates, types, and logging officers.
+
+---
+
+## Installation and Setup
+
+Follow these steps to run the application locally.
+
+### Backend Setup (FastAPI)
+
+1. Navigate to the backend directory:
+   ```bash
+   cd backend
+   ```
+
+2. Create a Python virtual environment:
+   ```bash
+   python -m venv venv
+   source venv/Scripts/activate # On Windows: venv\Scripts\activate
+   ```
+
+3. Install the required dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. Run the FastAPI server:
+   ```bash
+   python main.py
+   ```
+   The backend server will run on `http://127.0.0.1:8000`.
+
+### Frontend Setup (Next.js)
+
+1. Navigate to the root directory of the project:
+   ```bash
+   cd ..
+   ```
+
+2. Install the Node packages:
+   ```bash
+   npm install
+   ```
+
+3. Run the Next.js development server:
+   ```bash
+   npm run dev
+   ```
+   Open `http://localhost:3000` in your web browser to access the dashboard.

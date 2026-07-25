@@ -132,7 +132,7 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
     if (!textToSend) setInput('');
 
     try {
-      const response = await fetch('http://localhost:8000/api/chat', {
+      const response = await fetch('https://kavach-backend-50044340370.development.catalystappsail.in/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

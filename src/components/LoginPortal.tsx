@@ -39,7 +39,7 @@ export default function LoginPortal() {
 
     try {
       // 1. Attempt to authenticate against the Python FastAPI backend
-      const response = await fetch('http://localhost:8000/api/auth/login', {
+      const response = await fetch('https://kavach-backend-50044340370.development.catalystappsail.in/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
