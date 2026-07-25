@@ -7,7 +7,21 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 # Resolve sqlite path to be absolute relative to database.py file's directory
 # This ensures both the main app and any scripts point to the SAME database file!
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_FILE_PATH = os.path.join(BASE_DIR, "kavach.db")
+ORIGINAL_DB_PATH = os.path.join(BASE_DIR, "kavach.db")
+
+# If running in Zoho Catalyst hosted environment, use writable /tmp
+if os.getenv("X_ZOHO_CATALYST_LISTEN_PORT"):
+    import shutil
+    DB_FILE_PATH = "/tmp/kavach.db"
+    # Copy pre-seeded db file from read-only directory to writable /tmp if not present
+    if not os.path.exists(DB_FILE_PATH) and os.path.exists(ORIGINAL_DB_PATH):
+        try:
+            shutil.copy(ORIGINAL_DB_PATH, DB_FILE_PATH)
+            os.chmod(DB_FILE_PATH, 0o666)  # Ensure read/write permission
+        except Exception as e:
+            print("Failed to copy pre-seeded database to /tmp:", e)
+else:
+    DB_FILE_PATH = ORIGINAL_DB_PATH
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL", 

@@ -1,3 +1,10 @@
+import os
+import sys
+# Include vendor library path
+lib_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
+if os.path.exists(lib_path):
+    sys.path.insert(0, lib_path)
+
 import uvicorn
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,7 +28,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], 
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -482,4 +489,5 @@ if __name__ == "__main__":
     import os
     port = int(os.getenv("X_ZOHO_CATALYST_LISTEN_PORT", 8000))
     # Bind to 0.0.0.0 for external network reachability in hosted AppSail env
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
+    is_dev = os.getenv("X_ZOHO_CATALYST_LISTEN_PORT") is None
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=is_dev)
