@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCrimeStore } from '@/app/store/useCrimeStore';
 import LeftPanel from '@/components/LeftPanel';
 import CenterPanel from '@/components/CenterPanel';
@@ -9,9 +9,15 @@ import LoginPortal from '@/components/LoginPortal';
 import { ShieldAlert, RefreshCw, Radio, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export default function Home() {
-  const { isAuthenticated, currentUser, logoutUser, activeScenario, setActiveScenario, resetAll } = useCrimeStore();
+  const { isAuthenticated, currentUser, logoutUser, activeScenario, setActiveScenario, resetAll, fetchCases } = useCrimeStore();
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchCases();
+    }
+  }, [isAuthenticated, fetchCases]);
 
   if (!isAuthenticated) {
     return <LoginPortal />;

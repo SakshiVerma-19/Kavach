@@ -12,20 +12,22 @@ interface SimulatedNode extends GraphNode {
 }
 
 export default function NetworkGraph() {
-  const { activeScenario, role, selectedNode, setSelectedNode, setSelectedFIR } = useCrimeStore();
+  const { activeScenario, role, selectedNode, setSelectedNode, setSelectedFIR, cases } = useCrimeStore();
   
   const containerRef = useRef<HTMLDivElement>(null);
   const [nodes, setNodes] = useState<SimulatedNode[]>([]);
   const [links, setLinks] = useState<GraphLink[]>([]);
   const [hoveredNode, setHoveredNode] = useState<SimulatedNode | null>(null);
   const [draggedNodeId, setDraggedNodeId] = useState<string | null>(null);
+  const [graphSpacing, setGraphSpacing] = useState(100);
+  const [searchQuery, setSearchQuery] = useState('');
   
   const width = 800;
   const height = 500;
 
   // Initialize nodes and links when scenario changes
   useEffect(() => {
-    const rawData = getNetworkGraphData(activeScenario);
+    const rawData = getNetworkGraphData(activeScenario, cases);
     
     // Position nodes in a circle initially to prevent stacking
     const simNodes: SimulatedNode[] = rawData.nodes.map((node, i) => {
@@ -42,7 +44,7 @@ export default function NetworkGraph() {
 
     setNodes(simNodes);
     setLinks(rawData.links);
-  }, [activeScenario]);
+  }, [activeScenario, cases]);
 
   // Physics Simulation Loop
   useEffect(() => {
@@ -63,7 +65,7 @@ export default function NetworkGraph() {
             const dist = Math.sqrt(dx * dx + dy * dy) || 1;
             
             // Minimum distance to prevent overlapping
-            const minDist = (nextNodes[i].val + nextNodes[j].val) * 2;
+            const minDist = (nextNodes[i].val + nextNodes[j].val) * 2 * (graphSpacing / 100);
             if (dist < minDist) {
               const force = (minDist - dist) * 0.15;
               const fx = (dx / dist) * force;
@@ -79,7 +81,7 @@ export default function NetworkGraph() {
               }
             } else {
               // Standard repulsion
-              const force = 300 / (dist * dist);
+              const force = (300 * (graphSpacing / 100)) / (dist * dist);
               const fx = (dx / dist) * force;
               const fy = (dy / dist) * force;
               
@@ -105,7 +107,7 @@ export default function NetworkGraph() {
           const dy = targetNode.y - sourceNode.y;
           const dist = Math.sqrt(dx * dx + dy * dy) || 1;
           
-          const springLength = 80;
+          const springLength = 80 * (graphSpacing / 100);
           const force = (dist - springLength) * 0.035;
           const fx = (dx / dist) * force;
           const fy = (dy / dist) * force;
@@ -150,7 +152,7 @@ export default function NetworkGraph() {
 
     animId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(animId);
-  }, [nodes.length, links, draggedNodeId]);
+  }, [nodes.length, links, draggedNodeId, graphSpacing]);
 
   // Handle Node Drag mechanics
   const handleMouseDown = (e: React.MouseEvent, id: string) => {
@@ -203,6 +205,77 @@ export default function NetworkGraph() {
     return link.source === selectedNode.id || link.target === selectedNode.id;
   };
 
+  const handleCanvasClick = (e: React.MouseEvent) => {
+    if (e.target === e.currentTarget) {
+      setSelectedNode(null);
+    }
+  };
+
+  // Filter nodes and links based on search and selection
+  const isSearchActive = searchQuery.trim().length > 0;
+  const searchMatchedIds = new Set<string>();
+  
+  if (isSearchActive) {
+    const q = searchQuery.toLowerCase().trim();
+    nodes.forEach(node => {
+      let match = false;
+      if (node.label.toLowerCase().includes(q)) match = true;
+      if (node.id.toLowerCase().includes(q)) match = true;
+      if (node.details) {
+        if (node.details.CaseNo && String(node.details.CaseNo).toLowerCase().includes(q)) match = true;
+        if (node.details.CrimeNo && String(node.details.CrimeNo).toLowerCase().includes(q)) match = true;
+        if (node.details.AccusedName && String(node.details.AccusedName).toLowerCase().includes(q)) match = true;
+        if (node.details.VictimName && String(node.details.VictimName).toLowerCase().includes(q)) match = true;
+        if (node.details.HolderName && String(node.details.HolderName).toLowerCase().includes(q)) match = true;
+        if (node.details.OwnerName && String(node.details.OwnerName).toLowerCase().includes(q)) match = true;
+        if (node.details.RegistrationNo && String(node.details.RegistrationNo).toLowerCase().includes(q)) match = true;
+      }
+      if (match) {
+        searchMatchedIds.add(node.id);
+      }
+    });
+  }
+
+  const visibleNodeIds = new Set<string>();
+  
+  if (selectedNode) {
+    visibleNodeIds.add(selectedNode.id);
+    links.forEach(l => {
+      if (l.source === selectedNode.id) {
+        visibleNodeIds.add(l.target);
+      } else if (l.target === selectedNode.id) {
+        visibleNodeIds.add(l.source);
+      }
+    });
+  } else if (isSearchActive) {
+    searchMatchedIds.forEach(id => {
+      visibleNodeIds.add(id);
+      links.forEach(l => {
+        if (l.source === id) {
+          visibleNodeIds.add(l.target);
+        } else if (l.target === id) {
+          visibleNodeIds.add(l.source);
+        }
+      });
+    });
+  } else {
+    nodes.forEach(n => visibleNodeIds.add(n.id));
+  }
+
+  const isNodeVisible = (node: GraphNode) => visibleNodeIds.has(node.id);
+  
+  const isLinkVisible = (link: GraphLink) => {
+    if (selectedNode) {
+      return link.source === selectedNode.id || link.target === selectedNode.id;
+    }
+    if (isSearchActive) {
+      const sourceMatch = searchMatchedIds.has(link.source);
+      const targetMatch = searchMatchedIds.has(link.target);
+      return (sourceMatch || targetMatch) && visibleNodeIds.has(link.source) && visibleNodeIds.has(link.target);
+    }
+    return true;
+  };
+
   return (
     <div ref={containerRef} className="w-full h-full relative overflow-hidden bg-white rounded-xl border border-slate-200 flex flex-col shadow-sm">
       {/* Legend Banner */}
@@ -214,8 +287,46 @@ export default function NetworkGraph() {
         <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 block shadow-sm" /> Victim</div>
       </div>
 
-      <div className="absolute top-3 right-3 bg-slate-50/90 border border-slate-200 rounded-lg px-2 py-1 text-[10px] text-slate-500 z-10 backdrop-blur-sm">
-        Click to Inspect • Drag to Re-organize
+      <div className="absolute top-3 right-3 bg-slate-50/90 border border-slate-200 rounded-lg p-2.5 text-[10px] text-slate-500 z-10 backdrop-blur-sm flex flex-col gap-2 min-w-[200px] shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-200/60 pb-1.5 font-medium">
+          <span>GRAPH CONTROLS</span>
+          {(selectedNode || isSearchActive) && (
+            <button 
+              onClick={() => { setSelectedNode(null); setSearchQuery(''); }}
+              className="text-sky-600 hover:text-sky-800 font-bold cursor-pointer"
+            >
+              RESET
+            </button>
+          )}
+        </div>
+        
+        {/* Search Input */}
+        <div className="flex flex-col gap-1">
+          <span className="font-medium text-slate-500">Search Case / Entity:</span>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="e.g. 220000, Munna Bhai..."
+            className="w-full px-2 py-1 bg-white border border-slate-200 rounded focus:outline-none focus:border-sky-500 text-xs font-semibold text-slate-700 placeholder-slate-400"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1 mt-1 border-t border-slate-200/60 pt-2">
+          <div className="flex items-center justify-between font-medium">
+            <span>Graph Spacing:</span>
+            <span className="font-mono text-slate-800 font-bold">{graphSpacing}%</span>
+          </div>
+          <input
+            type="range"
+            min="60"
+            max="180"
+            step="5"
+            value={graphSpacing}
+            onChange={(e) => setGraphSpacing(Number(e.target.value))}
+            className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600 focus:outline-none"
+          />
+        </div>
       </div>
 
       {/* SVG Canvas */}
@@ -225,6 +336,7 @@ export default function NetworkGraph() {
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUpOrLeave}
         onMouseLeave={handleMouseUpOrLeave}
+        onClick={handleCanvasClick}
       >
         {/* Draw Links */}
         <g>
@@ -232,6 +344,9 @@ export default function NetworkGraph() {
             const sourceNode = nodes.find(n => n.id === link.source);
             const targetNode = nodes.find(n => n.id === link.target);
             if (!sourceNode || !targetNode) return null;
+            
+            const isVisible = isLinkVisible(link);
+            if (!isVisible) return null;
             
             const isHighlighted = isLinkHighlighted(link);
             const isTransaction = link.type === 'transacted_with';
@@ -255,6 +370,9 @@ export default function NetworkGraph() {
         {/* Draw Nodes */}
         <g>
           {nodes.map((node) => {
+            const isVisible = isNodeVisible(node);
+            if (!isVisible) return null;
+
             const isSelected = selectedNode?.id === node.id;
             const isHighlighted = !selectedNode || selectedNode.id === node.id || 
               links.some(l => (l.source === node.id && l.target === selectedNode.id) || (l.target === node.id && l.source === selectedNode.id));

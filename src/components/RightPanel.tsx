@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useCrimeStore, UserRole } from '@/app/store/useCrimeStore';
-import { maskPII, MOCK_FIR_DATABASE } from '@/data/crimeDatabase';
+import { maskPII } from '@/data/crimeDatabase';
 import { Shield, ShieldAlert, Cpu, Lock, Info, X } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell } from 'recharts';
 
@@ -17,7 +17,8 @@ export default function RightPanel({ isCollapsed = false }: RightPanelProps) {
     selectedNode,
     selectedFIR,
     setSelectedNode,
-    setSelectedFIR
+    setSelectedFIR,
+    cases
   } = useCrimeStore();
 
   const [showHelp, setShowHelp] = useState(false);
@@ -34,7 +35,7 @@ export default function RightPanel({ isCollapsed = false }: RightPanelProps) {
   // Compile general database stats for default view
   const getGeneralStats = () => {
     const stats: Record<string, number> = {};
-    MOCK_FIR_DATABASE.forEach(f => {
+    cases.forEach(f => {
       stats[f.CrimeMajorHead] = (stats[f.CrimeMajorHead] || 0) + 1;
     });
     return Object.entries(stats).map(([name, value]) => ({ name, value }));

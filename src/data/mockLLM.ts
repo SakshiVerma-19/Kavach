@@ -5,8 +5,85 @@ interface LLMResponse {
   citations: string[]; // List of CrimeNo references
 }
 
-export const queryMockLLM = (query: string, lang: 'EN' | 'KN'): LLMResponse => {
+export const queryMockLLM = (query: string, lang: 'EN' | 'KN', cases: FIR[] = MOCK_FIR_DATABASE): LLMResponse => {
   const lowercaseQuery = query.toLowerCase();
+  
+  // 1. Parse Case ID, CaseNo, or CrimeNo
+  const crimeNoMatch = lowercaseQuery.match(/\b\d{10,18}\b/);
+  const caseIdMatch = lowercaseQuery.match(/\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d+)\b/);
+
+  let foundCase: FIR | undefined;
+  let hasIdPattern = false;
+
+  if (crimeNoMatch) {
+    hasIdPattern = true;
+    const cNo = crimeNoMatch[0];
+    foundCase = cases.find(c => c.CrimeNo.includes(cNo));
+  } else if (caseIdMatch) {
+    hasIdPattern = true;
+    const idStr = caseIdMatch[1];
+    const idNum = parseInt(idStr, 10);
+    // Try CaseMasterID first
+    foundCase = cases.find(c => c.CaseMasterID === idNum);
+    if (!foundCase) {
+      // Try CaseNo exact, suffix, or numeric value match
+      foundCase = cases.find(c => c.CaseNo.endsWith(idStr) || c.CaseNo === idStr || parseInt(c.CaseNo, 10) === idNum);
+    }
+  }
+
+  if (hasIdPattern) {
+    if (foundCase) {
+      const c = foundCase;
+      const accusedNames = c.Accused.map(a => a.AccusedName).join(', ') || 'None';
+      const victimNames = c.Victims.map(v => v.VictimName).join(', ') || 'None';
+      const compName = c.Complainant?.ComplainantName || 'Unknown';
+      const compOcc = c.Complainant?.Occupation || 'Unspecified';
+      const arrests = c.ArrestSurrender ? `${c.ArrestSurrender.length} arrests logged` : 'No arrests logged';
+
+      if (lang === 'EN') {
+        return {
+          text: `**KAVACH Case Intelligence Report**\n\n` +
+                `**Case Details:** FIR No: ${c.CaseNo} | Case ID: ${c.CaseMasterID} | Crime No: ${c.CrimeNo}\n` +
+                `**Registered Date:** ${c.CrimeRegisteredDate}\n` +
+                `**Police Station:** ${c.PoliceStation}\n` +
+                `**Offence Category:** ${c.CrimeMajorHead} (${c.CrimeMinorHead}) | Gravity: ${c.GravityOffence}\n` +
+                `**Status:** ${c.CaseStatus} | **Arrests:** ${arrests}\n\n` +
+                `**People Involved:**\n` +
+                `- **Complainant:** ${compName} (${compOcc})\n` +
+                `- **Victim(s):** ${victimNames}\n` +
+                `- **Accused Suspect(s):** ${accusedNames}\n\n` +
+                `**Brief Facts:**\n${c.BriefFacts}`,
+          citations: [c.CrimeNo]
+        };
+      } else {
+        return {
+          text: `**ಕವಚ್ ಪ್ರಕರಣ ವಿಶ್ಲೇಷಣೆ**\n\n` +
+                `**ಪ್ರಕರಣದ ವಿವರಗಳು:** ಎಫ್‌ಐಆರ್ ಸಂಖ್ಯೆ: ${c.CaseNo} | ಐಡಿ: ${c.CaseMasterID} | ಅಪರಾಧ ಸಂಖ್ಯೆ: ${c.CrimeNo}\n` +
+                `**ಠಾಣೆ:** ${c.PoliceStation}\n` +
+                `**ಅಪರಾಧ ವರ್ಗ:** ${c.CrimeMajorHead} (${c.CrimeMinorHead})\n` +
+                `**ಸ್ಥಿತಿ:** ${c.CaseStatus}\n\n` +
+                `**ದೂರುದಾರರು:** ${compName}\n` +
+                `**ಸಂತ್ರಸ್ತರು:** ${victimNames}\n` +
+                `**ಆರೋಪಿಗಳು:** ${accusedNames}\n\n` +
+                `**ಸಂಕ್ಷಿಪ್ತ ಮಾಹಿತಿ:**\n${c.BriefFactsKannada || c.BriefFacts}`,
+          citations: [c.CrimeNo]
+        };
+      }
+    } else {
+      if (lang === 'EN') {
+        return {
+          text: "Case does not exist in the database.",
+          citations: []
+        };
+      } else {
+        return {
+          text: "ಅಂತಹ ಪ್ರಕರಣವು ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಅಸ್ತಿತ್ವದಲ್ಲಿಲ್ಲ.",
+          citations: []
+        };
+      }
+    }
+  }
+
   
   // Scenario 1 Keywords: Koramangala, ATM, skimmer, Rajesh, Vikram, Amit
   const isScenario1 = lowercaseQuery.includes('koramangala') || 

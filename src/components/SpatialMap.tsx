@@ -2,11 +2,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useCrimeStore } from '@/app/store/useCrimeStore';
-import { MOCK_FIR_DATABASE, maskPII, LOCATION_COORDINATES } from '@/data/crimeDatabase';
+import { maskPII, LOCATION_COORDINATES, getScenarioCrimeNos } from '@/data/crimeDatabase';
 import L from 'leaflet';
 
 export default function SpatialMap() {
-  const { activeScenario, role, filters, setFilters, setSelectedFIR } = useCrimeStore();
+  const { activeScenario, role, filters, setFilters, setSelectedFIR, cases } = useCrimeStore();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -59,16 +59,13 @@ export default function SpatialMap() {
     }
 
     // Filter database
-    const filteredCases = MOCK_FIR_DATABASE.filter((c) => {
+    const filteredCases = cases.filter((c) => {
       // 1. Scenario filter
-      if (activeScenario === 1 && !["104430006202600001", "104430006202600002"].includes(c.CrimeNo)) {
-        return false;
-      }
-      if (activeScenario === 2 && c.CrimeNo !== "104430006202600010") {
-        return false;
-      }
-      if (activeScenario === 3 && !["104430006202600020", "104430006202600021", "104430006202600023"].includes(c.CrimeNo)) {
-        return false;
+      if (activeScenario !== null) {
+        const scenarioNos = getScenarioCrimeNos(activeScenario, cases);
+        if (!scenarioNos.includes(c.CrimeNo)) {
+          return false;
+        }
       }
 
       // 2. Crime Type filter

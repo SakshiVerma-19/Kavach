@@ -9,6 +9,36 @@ export default function MoneyTrail() {
   const { role, setSelectedNode } = useCrimeStore();
   const [selectedAccNo, setSelectedAccNo] = useState<string | null>(null);
 
+  // Drag-to-scroll variables
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [startX, setStartX] = useState(0);
+  const [scrollLeftState, setScrollLeftState] = useState(0);
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    if (!scrollRef.current) return;
+    setIsDragging(true);
+    // e.pageX needs to subtract offsetLeft of the scroll window
+    setStartX(e.pageX - scrollRef.current.offsetLeft);
+    setScrollLeftState(scrollRef.current.scrollLeft);
+  };
+
+  const onMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  const onMouseLeave = () => {
+    setIsDragging(false);
+  };
+
+  const onMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging || !scrollRef.current) return;
+    e.preventDefault();
+    const x = e.pageX - scrollRef.current.offsetLeft;
+    const walk = (x - startX) * 1.6; // Scroll speed scaling factor
+    scrollRef.current.scrollLeft = scrollLeftState - walk;
+  };
+
   // Group accounts in the order of transaction hops
   const chainAccounts = [
     { ...MOCK_ACCOUNTS.find(a => a.AccountNo === "20194837493")!, step: 0, label: "Victim Source" },
@@ -54,105 +84,113 @@ export default function MoneyTrail() {
         Select any node to view balances and risk indices.
       </div>
 
-      {/* Main money flow path container */}
-      <div className="flex-1 min-h-[300px] overflow-x-auto overflow-y-hidden flex items-center justify-center p-4 relative">
-        
-        {/* SVG background flows with pulsing dots */}
-        <svg className="absolute inset-0 w-full h-full pointer-events-none z-0" style={{ minWidth: '900px' }}>
-          <defs>
-            <linearGradient id="flow-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#e11d48" />
-              <stop offset="50%" stopColor="#d97706" />
-              <stop offset="100%" stopColor="#059669" />
-            </linearGradient>
-          </defs>
-          
-          {/* Animated Pulsing Flows between nodes */}
-          <path
-            d="M 120 180 Q 230 180 340 180 T 560 180 T 780 180"
-            fill="none"
-            stroke="url(#flow-grad)"
-            strokeWidth="2.5"
-            strokeDasharray="6 6"
-            opacity="0.45"
-          />
-          
-          {/* Animated dot flow representing money transfers */}
-          <circle r="5.5" fill="#d97706" className="filter drop-shadow-md">
-            <animateMotion
-              path="M 100 180 Q 250 180 350 180 T 580 180 T 800 180"
-              dur="6s"
-              repeatCount="indefinite"
+      {/* Scrollable Flow Window Container */}
+      <div
+        ref={scrollRef}
+        onMouseDown={onMouseDown}
+        onMouseLeave={onMouseLeave}
+        onMouseUp={onMouseUp}
+        onMouseMove={onMouseMove}
+        className="flex-1 min-h-[300px] overflow-x-auto overflow-y-hidden p-4 relative cursor-grab active:cursor-grabbing select-none scrollbar-thin"
+      >
+        <div className="relative w-[1140px] h-full flex items-center justify-start">
+          {/* SVG background flows with pulsing dots */}
+          <svg className="absolute inset-y-0 left-0 h-full pointer-events-none z-0" style={{ width: '1140px' }}>
+            <defs>
+              <linearGradient id="flow-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#e11d48" />
+                <stop offset="50%" stopColor="#d97706" />
+                <stop offset="100%" stopColor="#059669" />
+              </linearGradient>
+            </defs>
+            
+            {/* Animated Pulsing Flows between nodes */}
+            <path
+              d="M 80 150 L 1060 150"
+              fill="none"
+              stroke="url(#flow-grad)"
+              strokeWidth="2.5"
+              strokeDasharray="6 6"
+              opacity="0.45"
             />
-          </circle>
-        </svg>
+            
+            {/* Animated dot flow representing money transfers */}
+            <circle r="5.5" fill="#d97706" className="filter drop-shadow-md">
+              <animateMotion
+                path="M 80 150 L 1060 150"
+                dur="6s"
+                repeatCount="indefinite"
+              />
+            </circle>
+          </svg>
 
-        {/* Nodes Grid */}
-        <div className="flex items-center gap-6 z-10 w-max py-8">
-          {chainAccounts.map((acc, index) => {
-            const isSelected = selectedAccNo === acc.AccountNo;
-            const cardName = isAnalyst ? maskPII(acc.HolderName) : acc.HolderName;
-            const cardAcc = isAnalyst ? maskPII(acc.AccountNo) : acc.AccountNo;
+          {/* Nodes Grid */}
+          <div className="flex items-center gap-6 z-10 w-full py-8">
+            {chainAccounts.map((acc, index) => {
+              const isSelected = selectedAccNo === acc.AccountNo;
+              const cardName = isAnalyst ? maskPII(acc.HolderName) : acc.HolderName;
+              const cardAcc = isAnalyst ? maskPII(acc.AccountNo) : acc.AccountNo;
 
-            return (
-              <React.Fragment key={acc.AccountNo}>
-                {/* Account card */}
-                <div
-                  onClick={() => handleAccountClick(acc)}
-                  className={`w-40 p-3 bg-white border rounded-lg transition-all duration-300 cursor-pointer text-left shadow-sm hover:scale-102 flex flex-col gap-2 relative ${
-                    isSelected 
-                      ? 'border-amber-500 bg-amber-50/70 scale-102 shadow-md shadow-amber-500/10' 
-                      : acc.IsSuspicious 
-                        ? 'border-rose-300 hover:border-rose-500 bg-white' 
-                        : 'border-slate-200 hover:border-slate-350 bg-white'
-                  }`}
-                >
-                  {/* Step indicator */}
-                  <span className={`text-[8px] uppercase tracking-widest font-mono font-bold px-1.5 py-0.5 rounded w-max ${
-                    acc.step === 0 
-                      ? 'bg-emerald-50 text-emerald-700' 
-                      : acc.step === 5 
-                        ? 'bg-rose-50 text-rose-700' 
-                        : 'bg-amber-50 text-amber-700'
-                  }`}>
-                    {acc.label}
-                  </span>
-
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-800 truncate">
-                      {cardName}
-                    </h4>
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      {cardAcc}
+              return (
+                <React.Fragment key={acc.AccountNo}>
+                  {/* Account card */}
+                  <div
+                    onClick={() => handleAccountClick(acc)}
+                    className={`w-40 p-3 bg-white border rounded-lg transition-all duration-300 cursor-pointer text-left shadow-sm hover:scale-102 flex flex-col gap-2 relative ${
+                      isSelected 
+                        ? 'border-amber-500 bg-amber-50/70 scale-102 shadow-md shadow-amber-500/10' 
+                        : acc.IsSuspicious 
+                          ? 'border-rose-300 hover:border-rose-500 bg-white' 
+                          : 'border-slate-200 hover:border-slate-350 bg-white'
+                    }`}
+                  >
+                    {/* Step indicator */}
+                    <span className={`text-[8px] uppercase tracking-widest font-mono font-bold px-1.5 py-0.5 rounded w-max ${
+                      acc.step === 0 
+                        ? 'bg-emerald-50 text-emerald-700' 
+                        : acc.step === 5 
+                          ? 'bg-rose-50 text-rose-700' 
+                          : 'bg-amber-50 text-amber-700'
+                    }`}>
+                      {acc.label}
                     </span>
+
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-800 truncate">
+                        {cardName}
+                      </h4>
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {cardAcc}
+                      </span>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-1.5 flex items-center justify-between text-[9px] text-slate-500">
+                      <span>{acc.BankName.split(" ")[0]}</span>
+                      <span className="font-mono text-slate-850 font-bold">
+                        ₹{(acc.Balance / 100000).toFixed(1)}L
+                      </span>
+                    </div>
+
+                    {acc.IsSuspicious && (
+                      <div className="absolute -top-1.5 -right-1.5 p-0.5 bg-rose-600 rounded-full text-white shadow-md animate-bounce" title="Suspicious Activity Flagged">
+                        <AlertTriangle className="w-3 h-3" />
+                      </div>
+                    )}
                   </div>
 
-                  <div className="border-t border-slate-100 pt-1.5 flex items-center justify-between text-[9px] text-slate-500">
-                    <span>{acc.BankName.split(" ")[0]}</span>
-                    <span className="font-mono text-slate-850 font-bold">
-                      ₹{(acc.Balance / 100000).toFixed(1)}L
-                    </span>
-                  </div>
-
-                  {acc.IsSuspicious && (
-                    <div className="absolute -top-1.5 -right-1.5 p-0.5 bg-rose-600 rounded-full text-white shadow-md animate-bounce" title="Suspicious Activity Flagged">
-                      <AlertTriangle className="w-3 h-3" />
+                  {/* Arrow connector between steps (except last node) */}
+                  {index < chainAccounts.length - 1 && (
+                    <div className="flex flex-col items-center justify-center text-slate-400 select-none">
+                      <ArrowRight className="w-4.5 h-4.5 text-slate-400 animate-pulse" />
+                      <span className="text-[8px] font-mono text-amber-600 mt-1 font-bold">
+                        ₹{((MOCK_TRANSACTIONS[index]?.Amount || 0) / 100000).toFixed(1)}L
+                      </span>
                     </div>
                   )}
-                </div>
-
-                {/* Arrow connector between steps (except last node) */}
-                {index < chainAccounts.length - 1 && (
-                  <div className="flex flex-col items-center justify-center text-slate-400 select-none">
-                    <ArrowRight className="w-4.5 h-4.5 text-slate-400 animate-pulse" />
-                    <span className="text-[8px] font-mono text-amber-600 mt-1 font-bold">
-                      ₹{((MOCK_TRANSACTIONS[index]?.Amount || 0) / 100000).toFixed(1)}L
-                    </span>
-                  </div>
-                )}
-              </React.Fragment>
-            );
-          })}
+                </React.Fragment>
+              );
+            })}
+          </div>
         </div>
       </div>
 

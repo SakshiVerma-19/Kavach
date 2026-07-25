@@ -53,6 +53,7 @@ export interface ArrestSurrender {
   IO: string;
   Status: string;
   IsAccused: boolean;
+  AccusedMasterID?: number;
 }
 
 export interface Chargesheet {
@@ -1011,183 +1012,243 @@ export interface GraphLink {
   weight?: number;
 }
 
-export const getNetworkGraphData = (scenarioId: number | null): { nodes: GraphNode[], links: GraphLink[] } => {
+export const getScenarioCrimeNos = (scenarioId: number, cases: FIR[]): string[] => {
+  if (!cases || cases.length === 0) {
+    if (scenarioId === 1) return ["104430006202600001", "104430006202600002"];
+    if (scenarioId === 2) return ["104430006202600010"];
+    if (scenarioId === 3) return ["104430006202600020", "104430006202600021", "104430006202600023"];
+    return [];
+  }
+  
+  if (scenarioId === 1) {
+    const matched = cases.filter(c => c.CrimeMajorHead && c.CrimeMajorHead.toLowerCase() === 'economic offences');
+    if (matched.length > 0) return matched.map(c => c.CrimeNo).slice(0, 3);
+    return [cases[0]?.CrimeNo].filter(Boolean);
+  }
+  if (scenarioId === 2) {
+    const matched = cases.filter(c => c.CrimeMajorHead && c.CrimeMajorHead.toLowerCase() === 'narcotic offences');
+    if (matched.length > 0) return matched.map(c => c.CrimeNo).slice(0, 2);
+    return [cases[1]?.CrimeNo].filter(Boolean);
+  }
+  if (scenarioId === 3) {
+    const matched = cases.filter(c => c.CrimeMajorHead && c.CrimeMajorHead.toLowerCase() === 'crimes against property');
+    if (matched.length > 0) return matched.map(c => c.CrimeNo).slice(0, 3);
+    return [cases[2]?.CrimeNo].filter(Boolean);
+  }
+  return [];
+};
+
+export const getNetworkGraphData = (scenarioId: number | null, cases?: FIR[]): { nodes: GraphNode[], links: GraphLink[] } => {
   const nodesMap: Map<string, GraphNode> = new Map();
   const links: GraphLink[] = [];
 
-  // Base nodes addition
   const addNode = (node: GraphNode) => {
     if (!nodesMap.has(node.id)) {
       nodesMap.set(node.id, node);
     }
   };
 
-  if (scenarioId === 1) {
-    // Organized ATM Fraud Syndicate in Koramangala
-    // FIR 1 and FIR 2
-    const fir1 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 1)!;
-    const fir2 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 2)!;
-
-    addNode({ id: fir1.CrimeNo, label: `FIR: ${fir1.CaseNo}`, type: 'fir', val: 12, details: fir1 });
-    addNode({ id: fir2.CrimeNo, label: `FIR: ${fir2.CaseNo}`, type: 'fir', val: 12, details: fir2 });
-
-    // Accused
-    const rajesh = ACCUSED_PROFILES.rajesh;
-    const vikram = ACCUSED_PROFILES.vikram;
-    const amit = ACCUSED_PROFILES.amit;
-
-    addNode({ id: `suspect-${rajesh.AccusedMasterID}`, label: rajesh.AccusedName, type: 'suspect', val: 15, details: rajesh });
-    addNode({ id: `suspect-${vikram.AccusedMasterID}`, label: vikram.AccusedName, type: 'suspect', val: 20, details: vikram }); // Kingpin is larger
-    addNode({ id: `suspect-${amit.AccusedMasterID}`, label: amit.AccusedName, type: 'suspect', val: 15, details: amit });
-
-    // Bank accounts
-    const acc1 = MOCK_ACCOUNTS[0]; // Rajesh
-    const acc2 = MOCK_ACCOUNTS[1]; // Amit
-    addNode({ id: `bank-${acc1.AccountNo}`, label: `Bank: ${acc1.AccountNo}`, type: 'bank_account', val: 10, details: acc1 });
-    addNode({ id: `bank-${acc2.AccountNo}`, label: `Bank: ${acc2.AccountNo}`, type: 'bank_account', val: 10, details: acc2 });
-
-    // Vehicles
-    const v1 = MOCK_VEHICLES[0]; // Vikram
-    const v2 = MOCK_VEHICLES[2]; // Rajesh
-    addNode({ id: `vehicle-${v1.RegistrationNo}`, label: v1.RegistrationNo, type: 'vehicle', val: 10, details: v1 });
-    addNode({ id: `vehicle-${v2.RegistrationNo}`, label: v2.RegistrationNo, type: 'vehicle', val: 10, details: v2 });
-
-    // Links
-    // Accused -> FIRs
-    links.push({ source: `suspect-${rajesh.AccusedMasterID}`, target: fir1.CrimeNo, type: 'accused_in' });
-    links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: fir1.CrimeNo, type: 'accused_in' });
-    links.push({ source: `suspect-${amit.AccusedMasterID}`, target: fir2.CrimeNo, type: 'accused_in' });
-    links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: fir2.CrimeNo, type: 'accused_in' });
-
-    // Suspect links (Syndicate)
-    links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: `suspect-${rajesh.AccusedMasterID}`, type: 'associated_with' });
-    links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: `suspect-${amit.AccusedMasterID}`, type: 'associated_with' });
-
-    // Suspect -> Bank accounts
-    links.push({ source: `suspect-${rajesh.AccusedMasterID}`, target: `bank-${acc1.AccountNo}`, type: 'associated_with' });
-    links.push({ source: `suspect-${amit.AccusedMasterID}`, target: `bank-${acc2.AccountNo}`, type: 'associated_with' });
-
-    // Suspect -> Vehicles
-    links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: `vehicle-${v1.RegistrationNo}`, type: 'owner_of' });
-    links.push({ source: `suspect-${rajesh.AccusedMasterID}`, target: `vehicle-${v2.RegistrationNo}`, type: 'owner_of' });
-
-    // Vehicle -> FIRs
-    links.push({ source: `vehicle-${v1.RegistrationNo}`, target: fir1.CrimeNo, type: 'associated_with' });
-    links.push({ source: `vehicle-${v1.RegistrationNo}`, target: fir2.CrimeNo, type: 'associated_with' });
-    links.push({ source: `vehicle-${v2.RegistrationNo}`, target: fir1.CrimeNo, type: 'associated_with' });
-
-  } else if (scenarioId === 2) {
-    // Cross-Border Cyber Shell Account Money Trail
-    const fir10 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 10)!;
-    addNode({ id: fir10.CrimeNo, label: `FIR: ${fir10.CaseNo}`, type: 'fir', val: 12, details: fir10 });
-
-    const sanjay = ACCUSED_PROFILES.sanjay;
-    const priyah = ACCUSED_PROFILES.priyah;
-    addNode({ id: `suspect-${sanjay.AccusedMasterID}`, label: sanjay.AccusedName, type: 'suspect', val: 20, details: sanjay });
-    addNode({ id: `suspect-${priyah.AccusedMasterID}`, label: priyah.AccusedName, type: 'suspect', val: 15, details: priyah });
-
-    // Accounts in chain
-    MOCK_ACCOUNTS.filter(a => a.AccountNo.startsWith("90876")).forEach(acc => {
-      addNode({ id: `bank-${acc.AccountNo}`, label: acc.HolderName, type: 'bank_account', val: 14, details: acc });
-    });
-
-    // Links Accused -> FIR
-    links.push({ source: `suspect-${priyah.AccusedMasterID}`, target: fir10.CrimeNo, type: 'accused_in' });
-    links.push({ source: `suspect-${sanjay.AccusedMasterID}`, target: fir10.CrimeNo, type: 'accused_in' });
-
-    // Accused -> Bank Accounts
-    links.push({ source: `suspect-${priyah.AccusedMasterID}`, target: `bank-90876123450`, type: 'associated_with' });
-    links.push({ source: `suspect-${sanjay.AccusedMasterID}`, target: `bank-90876123451`, type: 'associated_with' }); // Connect to shell company
-    links.push({ source: `suspect-${sanjay.AccusedMasterID}`, target: `bank-90876123452`, type: 'associated_with' });
-
-    // Money transfers chain
-    MOCK_TRANSACTIONS.forEach(txn => {
-      links.push({
-        source: `bank-${txn.SenderAccount}`,
-        target: `bank-${txn.ReceiverAccount}`,
-        type: 'transacted_with',
-        weight: txn.Amount
+  // If cases is empty, fall back to the old static mock behavior
+  if (!cases || cases.length === 0) {
+    if (scenarioId === 1) {
+      const fir1 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 1)!;
+      const fir2 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 2)!;
+      addNode({ id: fir1.CrimeNo, label: `FIR: ${fir1.CaseNo}`, type: 'fir', val: 12, details: fir1 });
+      addNode({ id: fir2.CrimeNo, label: `FIR: ${fir2.CaseNo}`, type: 'fir', val: 12, details: fir2 });
+      const rajesh = ACCUSED_PROFILES.rajesh;
+      const vikram = ACCUSED_PROFILES.vikram;
+      const amit = ACCUSED_PROFILES.amit;
+      addNode({ id: `suspect-${rajesh.AccusedMasterID}`, label: rajesh.AccusedName, type: 'suspect', val: 15, details: rajesh });
+      addNode({ id: `suspect-${vikram.AccusedMasterID}`, label: vikram.AccusedName, type: 'suspect', val: 20, details: vikram });
+      addNode({ id: `suspect-${amit.AccusedMasterID}`, label: amit.AccusedName, type: 'suspect', val: 15, details: amit });
+      const acc1 = MOCK_ACCOUNTS[0];
+      const acc2 = MOCK_ACCOUNTS[1];
+      addNode({ id: `bank-${acc1.AccountNo}`, label: `Bank: ${acc1.AccountNo}`, type: 'bank_account', val: 10, details: acc1 });
+      addNode({ id: `bank-${acc2.AccountNo}`, label: `Bank: ${acc2.AccountNo}`, type: 'bank_account', val: 10, details: acc2 });
+      const v1 = MOCK_VEHICLES[0];
+      const v2 = MOCK_VEHICLES[2];
+      addNode({ id: `vehicle-${v1.RegistrationNo}`, label: v1.RegistrationNo, type: 'vehicle', val: 10, details: v1 });
+      addNode({ id: `vehicle-${v2.RegistrationNo}`, label: v2.RegistrationNo, type: 'vehicle', val: 10, details: v2 });
+      links.push({ source: `suspect-${rajesh.AccusedMasterID}`, target: fir1.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: fir1.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${amit.AccusedMasterID}`, target: fir2.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: fir2.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: `suspect-${rajesh.AccusedMasterID}`, type: 'associated_with' });
+      links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: `suspect-${amit.AccusedMasterID}`, type: 'associated_with' });
+      links.push({ source: `suspect-${rajesh.AccusedMasterID}`, target: `bank-${acc1.AccountNo}`, type: 'associated_with' });
+      links.push({ source: `suspect-${amit.AccusedMasterID}`, target: `bank-${acc2.AccountNo}`, type: 'associated_with' });
+      links.push({ source: `suspect-${vikram.AccusedMasterID}`, target: `vehicle-${v1.RegistrationNo}`, type: 'owner_of' });
+      links.push({ source: `suspect-${rajesh.AccusedMasterID}`, target: `vehicle-${v2.RegistrationNo}`, type: 'owner_of' });
+      links.push({ source: `vehicle-${v1.RegistrationNo}`, target: fir1.CrimeNo, type: 'associated_with' });
+      links.push({ source: `vehicle-${v1.RegistrationNo}`, target: fir2.CrimeNo, type: 'associated_with' });
+      links.push({ source: `vehicle-${v2.RegistrationNo}`, target: fir1.CrimeNo, type: 'associated_with' });
+    } else if (scenarioId === 2) {
+      const fir10 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 10)!;
+      addNode({ id: fir10.CrimeNo, label: `FIR: ${fir10.CaseNo}`, type: 'fir', val: 12, details: fir10 });
+      const sanjay = ACCUSED_PROFILES.sanjay;
+      const priyah = ACCUSED_PROFILES.priyah;
+      addNode({ id: `suspect-${sanjay.AccusedMasterID}`, label: sanjay.AccusedName, type: 'suspect', val: 20, details: sanjay });
+      addNode({ id: `suspect-${priyah.AccusedMasterID}`, label: priyah.AccusedName, type: 'suspect', val: 15, details: priyah });
+      MOCK_ACCOUNTS.filter(a => a.AccountNo.startsWith("90876")).forEach(acc => {
+        addNode({ id: `bank-${acc.AccountNo}`, label: acc.HolderName, type: 'bank_account', val: 14, details: acc });
       });
-    });
-
-  } else if (scenarioId === 3) {
-    // High-Risk Repeat Offenders in Jayanagar
-    const fir20 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 20)!;
-    const fir21 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 21)!;
-    const fir23 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 23)!;
-
-    addNode({ id: fir20.CrimeNo, label: `FIR: ${fir20.CaseNo}`, type: 'fir', val: 12, details: fir20 });
-    addNode({ id: fir21.CrimeNo, label: `FIR: ${fir21.CaseNo}`, type: 'fir', val: 12, details: fir21 });
-    addNode({ id: fir23.CrimeNo, label: `FIR: ${fir23.CaseNo}`, type: 'fir', val: 12, details: fir23 });
-
-    const munna = ACCUSED_PROFILES.munna;
-    const jagdish = ACCUSED_PROFILES.jagdish;
-
-    addNode({ id: `suspect-${munna.AccusedMasterID}`, label: munna.AccusedName, type: 'suspect', val: 20, details: munna });
-    addNode({ id: `suspect-${jagdish.AccusedMasterID}`, label: jagdish.AccusedName, type: 'suspect', val: 15, details: jagdish });
-
-    const v1 = MOCK_VEHICLES[1]; // Scooter
-    addNode({ id: `vehicle-${v1.RegistrationNo}`, label: v1.RegistrationNo, type: 'vehicle', val: 10, details: v1 });
-
-    // Links Accused -> FIRs
-    links.push({ source: `suspect-${munna.AccusedMasterID}`, target: fir20.CrimeNo, type: 'accused_in' });
-    links.push({ source: `suspect-${jagdish.AccusedMasterID}`, target: fir20.CrimeNo, type: 'accused_in' });
-    links.push({ source: `suspect-${munna.AccusedMasterID}`, target: fir21.CrimeNo, type: 'accused_in' });
-    links.push({ source: `suspect-${munna.AccusedMasterID}`, target: fir23.CrimeNo, type: 'accused_in' });
-
-    // Accused -> Scooter
-    links.push({ source: `suspect-${jagdish.AccusedMasterID}`, target: `vehicle-${v1.RegistrationNo}`, type: 'owner_of' });
-    links.push({ source: `suspect-${munna.AccusedMasterID}`, target: `vehicle-${v1.RegistrationNo}`, type: 'associated_with' });
-    links.push({ source: `vehicle-${v1.RegistrationNo}`, target: fir20.CrimeNo, type: 'associated_with' });
-
-    // Accomplice link
-    links.push({ source: `suspect-${munna.AccusedMasterID}`, target: `suspect-${jagdish.AccusedMasterID}`, type: 'associated_with' });
-
-  } else {
-    // Return all hand-crafted scenarios aggregated into a single overview graph
-    const allFirs = BASE_FIRS;
-    allFirs.forEach(fir => {
-      addNode({ id: fir.CrimeNo, label: `FIR: ${fir.CaseNo}`, type: 'fir', val: 10, details: fir });
-    });
-
-    // Add key suspects
-    Object.values(ACCUSED_PROFILES).forEach(acc => {
-      addNode({ id: `suspect-${acc.AccusedMasterID}`, label: acc.AccusedName, type: 'suspect', val: 16, details: acc });
-    });
-
-    // Add some accounts
-    MOCK_ACCOUNTS.slice(0, 4).forEach(acc => {
-      addNode({ id: `bank-${acc.AccountNo}`, label: acc.HolderName, type: 'bank_account', val: 12, details: acc });
-    });
-
-    // Add vehicles
-    MOCK_VEHICLES.forEach(v => {
-      addNode({ id: `vehicle-${v.RegistrationNo}`, label: v.RegistrationNo, type: 'vehicle', val: 10, details: v });
-    });
-
-    // Link everything that matches
-    allFirs.forEach(fir => {
-      fir.Accused.forEach(acc => {
-        links.push({ source: `suspect-${acc.AccusedMasterID}`, target: fir.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${priyah.AccusedMasterID}`, target: fir10.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${sanjay.AccusedMasterID}`, target: fir10.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${priyah.AccusedMasterID}`, target: `bank-90876123450`, type: 'associated_with' });
+      links.push({ source: `suspect-${sanjay.AccusedMasterID}`, target: `bank-90876123451`, type: 'associated_with' });
+      links.push({ source: `suspect-${sanjay.AccusedMasterID}`, target: `bank-90876123452`, type: 'associated_with' });
+      MOCK_TRANSACTIONS.forEach(txn => {
+        links.push({ source: `bank-${txn.SenderAccount}`, target: `bank-${txn.ReceiverAccount}`, type: 'transacted_with', weight: txn.Amount });
       });
-    });
-
-    // Suspect associations
-    links.push({ source: `suspect-202`, target: `suspect-201`, type: 'associated_with' }); // Vikram -> Rajesh
-    links.push({ source: `suspect-202`, target: `suspect-203`, type: 'associated_with' }); // Vikram -> Amit
-    links.push({ source: `suspect-204`, target: `suspect-205`, type: 'associated_with' }); // Sanjay -> Priyah
-    links.push({ source: `suspect-206`, target: `suspect-207`, type: 'associated_with' }); // Munna -> Jagdish
-
-    // Accounts
-    links.push({ source: `suspect-201`, target: `bank-10984738491`, type: 'associated_with' });
-    links.push({ source: `suspect-203`, target: `bank-40294827481`, type: 'associated_with' });
-    links.push({ source: `suspect-205`, target: `bank-90876123450`, type: 'associated_with' });
-
-    // Vehicles
-    links.push({ source: `suspect-202`, target: `vehicle-KA-01-MJ-8821`, type: 'owner_of' });
-    links.push({ source: `suspect-207`, target: `vehicle-KA-03-HL-4421`, type: 'owner_of' });
-    links.push({ source: `suspect-201`, target: `vehicle-KA-05-PQ-9081`, type: 'owner_of' });
+    } else if (scenarioId === 3) {
+      const fir20 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 20)!;
+      const fir21 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 21)!;
+      const fir23 = MOCK_FIR_DATABASE.find(f => f.CaseMasterID === 23)!;
+      addNode({ id: fir20.CrimeNo, label: `FIR: ${fir20.CaseNo}`, type: 'fir', val: 12, details: fir20 });
+      addNode({ id: fir21.CrimeNo, label: `FIR: ${fir21.CaseNo}`, type: 'fir', val: 12, details: fir21 });
+      addNode({ id: fir23.CrimeNo, label: `FIR: ${fir23.CaseNo}`, type: 'fir', val: 12, details: fir23 });
+      const munna = ACCUSED_PROFILES.munna;
+      const jagdish = ACCUSED_PROFILES.jagdish;
+      addNode({ id: `suspect-${munna.AccusedMasterID}`, label: munna.AccusedName, type: 'suspect', val: 20, details: munna });
+      addNode({ id: `suspect-${jagdish.AccusedMasterID}`, label: jagdish.AccusedName, type: 'suspect', val: 15, details: jagdish });
+      const v1 = MOCK_VEHICLES[1];
+      addNode({ id: `vehicle-${v1.RegistrationNo}`, label: v1.RegistrationNo, type: 'vehicle', val: 10, details: v1 });
+      links.push({ source: `suspect-${munna.AccusedMasterID}`, target: fir20.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${jagdish.AccusedMasterID}`, target: fir20.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${munna.AccusedMasterID}`, target: fir21.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${munna.AccusedMasterID}`, target: fir23.CrimeNo, type: 'accused_in' });
+      links.push({ source: `suspect-${jagdish.AccusedMasterID}`, target: `vehicle-${v1.RegistrationNo}`, type: 'owner_of' });
+      links.push({ source: `suspect-${munna.AccusedMasterID}`, target: `vehicle-${v1.RegistrationNo}`, type: 'associated_with' });
+      links.push({ source: `vehicle-${v1.RegistrationNo}`, target: fir20.CrimeNo, type: 'associated_with' });
+      links.push({ source: `suspect-${munna.AccusedMasterID}`, target: `suspect-${jagdish.AccusedMasterID}`, type: 'associated_with' });
+    } else {
+      const allFirs = BASE_FIRS;
+      allFirs.forEach(fir => {
+        addNode({ id: fir.CrimeNo, label: `FIR: ${fir.CaseNo}`, type: 'fir', val: 10, details: fir });
+      });
+      Object.values(ACCUSED_PROFILES).forEach(acc => {
+        addNode({ id: `suspect-${acc.AccusedMasterID}`, label: acc.AccusedName, type: 'suspect', val: 16, details: acc });
+      });
+      MOCK_ACCOUNTS.slice(0, 4).forEach(acc => {
+        addNode({ id: `bank-${acc.AccountNo}`, label: acc.HolderName, type: 'bank_account', val: 12, details: acc });
+      });
+      MOCK_VEHICLES.forEach(v => {
+        addNode({ id: `vehicle-${v.RegistrationNo}`, label: v.RegistrationNo, type: 'vehicle', val: 10, details: v });
+      });
+      allFirs.forEach(fir => {
+        fir.Accused.forEach(acc => {
+          links.push({ source: `suspect-${acc.AccusedMasterID}`, target: fir.CrimeNo, type: 'accused_in' });
+        });
+      });
+      links.push({ source: `suspect-202`, target: `suspect-201`, type: 'associated_with' });
+      links.push({ source: `suspect-202`, target: `suspect-203`, type: 'associated_with' });
+      links.push({ source: `suspect-204`, target: `suspect-205`, type: 'associated_with' });
+      links.push({ source: `suspect-206`, target: `suspect-207`, type: 'associated_with' });
+      links.push({ source: `suspect-201`, target: `bank-10984738491`, type: 'associated_with' });
+      links.push({ source: `suspect-203`, target: `bank-40294827481`, type: 'associated_with' });
+      links.push({ source: `suspect-205`, target: `bank-90876123450`, type: 'associated_with' });
+      links.push({ source: `suspect-202`, target: `vehicle-KA-01-MJ-8821`, type: 'owner_of' });
+      links.push({ source: `suspect-207`, target: `vehicle-KA-03-HL-4421`, type: 'owner_of' });
+      links.push({ source: `suspect-201`, target: `vehicle-KA-05-PQ-9081`, type: 'owner_of' });
+    }
+    return { nodes: Array.from(nodesMap.values()), links };
   }
+
+  // Build dynamically from cases
+  let filteredCases = cases;
+  if (scenarioId !== null) {
+    const scenarioNos = getScenarioCrimeNos(scenarioId, cases);
+    filteredCases = cases.filter(c => scenarioNos.includes(c.CrimeNo));
+  }
+
+  filteredCases.forEach((c) => {
+    // Add FIR node
+    addNode({
+      id: c.CrimeNo,
+      label: `FIR: ${c.CaseNo}`,
+      type: 'fir',
+      val: 12,
+      details: c
+    });
+
+    // Add Complainant node
+    if (c.Complainant && c.Complainant.ComplainantName) {
+      const compId = `complainant-${c.CaseMasterID}`;
+      addNode({
+        id: compId,
+        label: c.Complainant.ComplainantName,
+        type: 'victim',
+        val: 10,
+        details: c.Complainant
+      });
+      links.push({ source: compId, target: c.CrimeNo, type: 'associated_with' });
+    }
+
+    // Add Victims
+    if (c.Victims) {
+      c.Victims.forEach((vic, idx) => {
+        const vicId = `victim-${c.CaseMasterID}-${idx}`;
+        addNode({
+          id: vicId,
+          label: vic.VictimName,
+          type: 'victim',
+          val: 10,
+          details: vic
+        });
+        links.push({ source: vicId, target: c.CrimeNo, type: 'victim_in' });
+      });
+    }
+
+    // Add Accused
+    if (c.Accused) {
+      c.Accused.forEach((acc) => {
+        const accId = `suspect-${acc.AccusedMasterID}`;
+        addNode({
+          id: accId,
+          label: acc.AccusedName,
+          type: 'suspect',
+          val: acc.IsKingpin ? 20 : 15,
+          details: acc
+        });
+        links.push({ source: accId, target: c.CrimeNo, type: 'accused_in' });
+      });
+    }
+
+    // Add Arrest/Surrender
+    if (c.ArrestSurrender) {
+      c.ArrestSurrender.forEach((arr) => {
+        if (arr.IsAccused && arr.AccusedMasterID) {
+          const accId = `suspect-${arr.AccusedMasterID}`;
+          if (arr.Location) {
+            const locId = `location-${arr.Location}`;
+            addNode({
+              id: locId,
+              label: arr.Location,
+              type: 'police_station',
+              val: 10
+            });
+            links.push({ source: accId, target: locId, type: 'associated_with' });
+            links.push({ source: locId, target: c.CrimeNo, type: 'associated_with' });
+          }
+        }
+      });
+    }
+  });
+
+  // Cross-link accused within same cases
+  filteredCases.forEach((c) => {
+    if (c.Accused && c.Accused.length > 1) {
+      for (let i = 0; i < c.Accused.length; i++) {
+        for (let j = i + 1; j < c.Accused.length; j++) {
+          links.push({
+            source: `suspect-${c.Accused[i].AccusedMasterID}`,
+            target: `suspect-${c.Accused[j].AccusedMasterID}`,
+            type: 'associated_with'
+          });
+        }
+      }
+    }
+  });
 
   return { nodes: Array.from(nodesMap.values()), links };
 };
