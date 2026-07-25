@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { FIR, GraphNode, MOCK_FIR_DATABASE } from '@/data/crimeDatabase';
+import { FIR, GraphNode, MOCK_FIR_DATABASE, getScenarioCrimeNos } from '@/data/crimeDatabase';
 
 export type UserRole = 'Investigator' | 'Analyst' | 'Supervisor' | 'Policymaker';
 
@@ -105,17 +105,22 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
     // When switching scenarios, reset selection & filters, load initial dialogue
     let introText = '';
     let citations: string[] = [];
+    const dbCases = state.cases || [];
+    
     if (activeScenario === 1) {
-      introText = "Scenario 1 Initialized: Organized ATM Fraud Syndicate in Koramangala. Investigating multiple card skimming complaints linking Rajesh Kumar (A1), Vikram Hegde (A2), and Amit Shah (A3). Suspect vehicle Swift KA-01-MJ-8821. Refer to [FIR: 104430006202600001] and [FIR: 104430006202600002] for facts.";
-      citations = ["104430006202600001", "104430006202600002"];
+      citations = getScenarioCrimeNos(1, dbCases);
+      const citeStr = citations.map(c => `[FIR: ${c}]`).join(" and ");
+      introText = `Scenario 1 Initialized: Organized Crime Analytics. Investigating multiple economic/cheating offences. Primary cases: ${citeStr}. Modus operandi matches syndicate patterns.`;
     } else if (activeScenario === 2) {
-      introText = "Scenario 2 Initialized: Cross-Border Cyber Shell Account Money Trail. Investigating Online Crypto Investment fraud reported in [FIR: 104430006202600010]. High-volume transfers traced from victim Harish Murthy to mule Priyadh Nair (A5), immediately routed through shell layers (Apex Shell, Global Trade) to Seychelles bank account.";
-      citations = ["104430006202600010"];
+      citations = getScenarioCrimeNos(2, dbCases);
+      const citeStr = citations.map(c => `[FIR: ${c}]`).join(" and ");
+      introText = `Scenario 2 Initialized: Cyber Shell / Narcotics Trail. Investigating suspect networks and illicit flows. Primary cases: ${citeStr}. Tracing immediate distribution points and target transactions.`;
     } else if (activeScenario === 3) {
-      introText = "Scenario 3 Initialized: High-Risk Repeat Offenders in Jayanagar. Investigating a serial night housebreaking pattern. Gold and cash stolen from locked premises. Modus operandi details cut power grids and disabled surveillance. Munna Bhai (A7) is primary suspect. Accomplice Jagdish Rao (A8) apprehended. Reference cases: [FIR: 104430006202600020], [FIR: 104430006202600021] and [FIR: 104430006202600023].";
-      citations = ["104430006202600020", "104430006202600021", "104430006202600023"];
+      citations = getScenarioCrimeNos(3, dbCases);
+      const citeStr = citations.map(c => `[FIR: ${c}]`).join(" and ");
+      introText = `Scenario 3 Initialized: Repeat Property Offenders. Investigating burglary, theft, and trespass patterns. Primary cases: ${citeStr}. Analyzing physical surveillance and suspect associations.`;
     } else {
-      introText = "Command Center Workspace reset. Viewing aggregate crime database metrics. All 55 cases, suspects, and entities are loaded in the view.";
+      introText = `Command Center Workspace reset. Viewing aggregate crime database metrics. All ${dbCases.length || 55} cases, suspects, and entities are loaded in the view.`;
     }
     
     return {

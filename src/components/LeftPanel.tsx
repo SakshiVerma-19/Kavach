@@ -124,18 +124,33 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
     }
   }, [messages, ttsActive, role]);
 
-  const handleSendMessage = (textToSend?: string) => {
+  const handleSendMessage = async (textToSend?: string) => {
     const messageText = textToSend || input;
     if (!messageText.trim()) return;
 
     addMessage(messageText, 'user');
     if (!textToSend) setInput('');
 
-    // Query local database router (supports fallback to FastAPI in production)
-    setTimeout(() => {
-      const response = queryMockLLM(messageText, language);
-      addMessage(response.text, 'ai', response.citations);
-    }, 600);
+    try {
+      const response = await fetch('http://localhost:8000/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ query: messageText, language })
+      });
+      if (response.ok) {
+        const data = await response.json();
+        addMessage(data.text, 'ai', data.citations);
+      } else {
+        const fallback = queryMockLLM(messageText, language, cases);
+        addMessage(fallback.text, 'ai', fallback.citations);
+      }
+    } catch (error) {
+      console.warn("FastAPI chat offline. Falling back to local mock LLM.", error);
+      const fallback = queryMockLLM(messageText, language, cases);
+      addMessage(fallback.text, 'ai', fallback.citations);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -236,16 +251,29 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
         const citationVal = part.replace(/[\[\]]/g, '').replace('FIR:', '').trim();
         return (
           <button
-            key={index}
+            key={`cit-${index}`}
             onClick={() => handleCitationClick(citationVal)}
-            className="mx-1 px-2 py-0.5 text-[10px] font-semibold rounded bg-sky-100 hover:bg-sky-200 text-sky-700 border border-sky-300/40 transition-all cursor-pointer inline-flex items-center gap-1"
+            className="mx-1 px-2 py-0.5 text-[10px] font-semibold rounded bg-sky-100 hover:bg-sky-200 text-sky-700 border border-sky-300/40 transition-all cursor-pointer inline-flex items-center gap-1 align-middle"
           >
             <FileText className="w-3.5 h-3.5" />
             FIR: {citationVal.slice(-5)}
           </button>
         );
       }
-      return <span key={index}>{part}</span>;
+      
+      const boldRegex = /(\*\*.*?\*\*)/g;
+      const subParts = part.split(boldRegex);
+      return (
+        <span key={`text-${index}`}>
+          {subParts.map((subPart, subIndex) => {
+            if (boldRegex.test(subPart)) {
+              const cleanBoldText = subPart.replace(/\*\*/g, '');
+              return <strong key={subIndex} className="font-extrabold text-slate-800">{cleanBoldText}</strong>;
+            }
+            return subPart;
+          })}
+        </span>
+      );
     });
   };
 
@@ -338,7 +366,7 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
               {msg.sender === 'user' ? 'Investigator' : 'KAVACH AI'} • {msg.timestamp}
             </span>
             <div
-              className={`p-3 rounded-xl text-[15px] leading-relaxed font-semibold border ${
+              className={`p-3 rounded-xl text-[15px] leading-relaxed font-semibold border whitespace-pre-line ${
                 msg.sender === 'user'
                   ? 'bg-sky-500/10 border-sky-100 text-slate-800 rounded-tr-none'
                   : 'bg-white border-slate-200 text-slate-700 rounded-tl-none shadow-sm'

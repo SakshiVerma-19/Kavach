@@ -312,7 +312,8 @@ def get_cases(db: Session = Depends(get_db)):
                 "Location": units.get(arr.PoliceStationID, "Unknown Location"),
                 "IO": employees.get(arr.IOID, "Unknown Officer"),
                 "Status": "Arrested" if arr.ArrestSurrenderTypeID == 1 else "Surrendered" if arr.ArrestSurrenderTypeID == 2 else "Unknown",
-                "IsAccused": bool(arr.IsAccused)
+                "IsAccused": bool(arr.IsAccused),
+                "AccusedMasterID": arr.AccusedMasterID
             })
             
         result.append({
@@ -351,56 +352,134 @@ def get_cases(db: Session = Depends(get_db)):
     return result
 
 @app.post("/api/chat", response_model=ChatResponse)
-def handle_chat_query(request: ChatRequest):
+def handle_chat_query(request: ChatRequest, db: Session = Depends(get_db)):
+    # Auto-seed if empty
+    seed_database(db)
+    import re
     query = request.query.lower()
     lang = request.language
     
-    is_scenario_1 = "koramangala" in query or "atm" in query or "skimming" in query or "rajesh" in query or "vikram" in query
-    is_scenario_2 = "money" in query or "trail" in query or "shell" in query or "crypto" in query or "sanjay" in query or "priyadh" in query or "apex" in query or "apexx" in query
-    is_scenario_3 = "jayanagar" in query or "repeat" in query or "munna" in query or "burglary" in query or "housebreaking" in query
+    # 1. Parse Case ID, CaseNo, or CrimeNo
+    crime_no_match = re.search(r'\b\d{10,18}\b', query)
+    case_id_match = re.search(r'\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d+)\b', query)
     
-    if lang == 'EN':
-        if is_scenario_1:
-            return ChatResponse(
-                text="Analyzing Koramangala ATM Fraud Syndicate: Skimming detected in Koramangala. Accused Rajesh Kumar (A1) arrested at site [FIR: 104430006202600001]. Linked to Swift vehicle owned by Vikram Hegde (A2), syndicate Kingpin. Refer to [FIR: 104430006202600001] & [FIR: 104430006202600002] for details.",
-                citations=["104430006202600001", "104430006202600002"]
-            )
-        elif is_scenario_2:
-            return ChatResponse(
-                text="Tracing Crypto Layering Trail: INR 15,00,000 routed through shell companies (Apex Shell, Global Trade, Skyline) to a Seychelles offshore account in [FIR: 104430006202600010]. Sanjay Dutt (A4) is flagged as coordinates mastermind.",
-                citations=["104430006202600010"]
-            )
-        elif is_scenario_3:
-            return ChatResponse(
-                text="Evaluating Jayanagar Serial Break-ins: Locked houses targeted on weekends with cut power grids in [FIR: 104430006202600020] & [FIR: 104430006202600021]. Munna Bhai (A7) is primary motivated offender (95% score).",
-                citations=["104430006202600020", "104430006202600021"]
+    matched_cases = []
+    
+    if crime_no_match:
+        c_no = crime_no_match.group(0)
+        c = db.query(models.CaseMaster).filter(models.CaseMaster.CrimeNo.like(f"%{c_no}%")).first()
+        if c:
+            matched_cases.append(c)
+    elif case_id_match:
+        c_id = int(case_id_match.group(1))
+        # Search by CaseMasterID first
+        c = db.query(models.CaseMaster).filter_by(CaseMasterID=c_id).first()
+        if c:
+            matched_cases.append(c)
+        else:
+            # Search by CaseNo
+            c = db.query(models.CaseMaster).filter(models.CaseMaster.CaseNo.like(f"%{c_id}%")).first()
+            if c:
+                matched_cases.append(c)
+    else:
+        # Search by Accused name
+        all_accused = db.query(models.Accused).all()
+        matching_acc_case_ids = []
+        for acc in all_accused:
+            parts = acc.AccusedName.lower().split()
+            if any(p in query and len(p) > 3 for p in parts):
+                matching_acc_case_ids.append(acc.CaseMasterID)
+        
+        # Search by Victim name
+        all_victims = db.query(models.Victim).all()
+        matching_vic_case_ids = []
+        for vic in all_victims:
+            parts = vic.VictimName.lower().split()
+            if any(p in query and len(p) > 3 for p in parts):
+                matching_vic_case_ids.append(vic.CaseMasterID)
+                
+        # Search by Police Station name
+        all_units = db.query(models.Unit).all()
+        matching_unit_case_ids = []
+        for unit in all_units:
+            name_lower = unit.UnitName.lower()
+            parts = name_lower.split()
+            if any(p in query and len(p) > 3 for p in parts):
+                cases_for_station = db.query(models.CaseMaster).filter_by(PoliceStationID=unit.UnitID).all()
+                matching_unit_case_ids.extend([c.CaseMasterID for c in cases_for_station])
+                
+        # Combine all matches
+        target_ids = list(set(matching_acc_case_ids + matching_vic_case_ids + matching_unit_case_ids))
+        if target_ids:
+            matched_cases = db.query(models.CaseMaster).filter(models.CaseMaster.CaseMasterID.in_(target_ids)).all()
+            
+        # Check for Major/Minor head keywords
+        if not matched_cases:
+            all_cases = db.query(models.CaseMaster).all()
+            for c in all_cases:
+                major = c.CrimeMajorHead.lower() if c.CrimeMajorHead else ""
+                minor = c.CrimeMinorHead.lower() if c.CrimeMinorHead else ""
+                brief = c.BriefFacts.lower() if c.BriefFacts else ""
+                if (any(word in query and len(word) > 3 for word in major.split()) or
+                    any(word in query and len(word) > 3 for word in minor.split()) or
+                    (any(word in query and len(word) > 4 for word in brief.split()) and len(matched_cases) < 5)):
+                    matched_cases.append(c)
+                    if len(matched_cases) >= 5:
+                        break
+
+    if matched_cases:
+        c = matched_cases[0]
+        accused_names = [a.AccusedName for a in c.accused_list]
+        acc_str = ", ".join(accused_names) if accused_names else "None"
+        victim_names = [v.VictimName for v in c.victims]
+        vic_str = ", ".join(victim_names) if victim_names else "None"
+        comp_name = c.complainants[0].ComplainantName if c.complainants else "Unknown"
+        comp_occ = c.complainants[0].Occupation if c.complainants else "Unspecified"
+        
+        arrests = db.query(models.ArrestSurrender).filter_by(CaseMasterID=c.CaseMasterID).all()
+        arr_str = f"{len(arrests)} arrests logged" if arrests else "No arrests logged"
+        
+        if lang == 'EN':
+            text = (
+                f"**KAVACH Case Intelligence Report**\n\n"
+                f"**Case Details:** FIR No: {c.CaseNo} | Case ID: {c.CaseMasterID} | Crime No: {c.CrimeNo}\n"
+                f"**Registered Date:** {c.CrimeRegisteredDate.strftime('%Y-%m-%d')}\n"
+                f"**Police Station:** {c.PoliceStation}\n"
+                f"**Offence Category:** {c.CrimeMajorHead} ({c.CrimeMinorHead}) | Gravity: {c.GravityOffence}\n"
+                f"**Status:** {c.CaseStatus} | **Arrests:** {arr_str}\n\n"
+                f"**People Involved:**\n"
+                f"- **Complainant:** {comp_name} ({comp_occ})\n"
+                f"- **Victim(s):** {vic_str}\n"
+                f"- **Accused Suspect(s):** {acc_str}\n\n"
+                f"**Brief Facts:**\n{c.BriefFacts}"
             )
         else:
-            return ChatResponse(
-                text="KAVACH AI Engine: Query received. Query keyword search returned zero matching records. Search for 'Koramangala skimmers' or 'Sanjay shell account' to trigger graph trails.",
-                citations=[]
+            text = (
+                f"**ಕವಚ್ ಪ್ರಕರಣ ವಿಶ್ಲೇಷಣೆ**\n\n"
+                f"**ಪ್ರಕರಣದ ವಿವರಗಳು:** ಎಫ್‌ಐಆರ್ ಸಂಖ್ಯೆ: {c.CaseNo} | ಐಡಿ: {c.CaseMasterID} | ಅಪರಾಧ ಸಂಖ್ಯೆ: {c.CrimeNo}\n"
+                f"**ಠಾಣೆ:** {c.PoliceStation}\n"
+                f"**ಅಪರಾಧ ವರ್ಗ:** {c.CrimeMajorHead} ({c.CrimeMinorHead})\n"
+                f"**ಸ್ಥಿತಿ:** {c.CaseStatus}\n\n"
+                f"**ದೂರುದಾರರು:** {comp_name}\n"
+                f"**ಸಂತ್ರಸ್ತರು:** {vic_str}\n"
+                f"**ಆರೋಪಿಗಳು:** {acc_str}\n\n"
+                f"**ಸಂಕ್ಷಿಪ್ತ ಮಾಹಿತಿ:**\n{c.BriefFacts}"
             )
-    else: # Kannada Responses
-        if is_scenario_1:
-            return ChatResponse(
-                text="ಕೋರಮಂಗಲ ಎಟಿಎಂ ದರೋಡೆ ಜಾಲ: ರಾಜೇಶ್ ಕುಮಾರ್ (A1) ಸ್ಕಿಮ್ಮರ್ ಸಾಧನಗಳೊಂದಿಗೆ [FIR: 104430006202600001] ರಲ್ಲಿ ಬಂಧಿಸಲಾಗಿದೆ. ವಿಕ್ರಮ್ ಹೆಗಡೆ (A2) ಇದರ ರೂವಾರಿಯಾಗಿದ್ದಾನೆ.",
-                citations=["104430006202600001"]
-            )
-        elif is_scenario_2:
-            return ChatResponse(
-                text="ಸೈಬರ್ ನೋಂದಣಿ ವಂಚನೆ ಮತ್ತು ಶಂಕಾಸ್ಪದ ವರ್ಗಾವಣೆ: [FIR: 104430006202600010] ರಲ್ಲಿ 15,00,000 ರೂ.ಗಳನ್ನು ಶೆಲ್ ಕಂಪನಿಗಳ ಮೂಲಕ ಸೆಶೆಲ್ಸ್ ಖಾತೆಗೆ ಸಾಗಿಸಲಾಗಿದೆ. ಸಂಜಯ್ ದತ್ (A4) ನೇತೃತ್ವ ವಹಿಸಿದ್ದಾನೆ.",
-                citations=["104430006202600010"]
-            )
-        elif is_scenario_3:
-            return ChatResponse(
-                text="ಜಯನಗರ ಕಳ್ಳತನ ತನಿಖೆ: ವಾರಾಂತ್ಯದಲ್ಲಿ ಬೀಗ ಹಾಕಿದ ಮನೆಗಳ ಪವರ್ ಕಟ್ ಮಾಡಿ ನುಗ್ಗಿರುವ ಪ್ರಕರಣಗಳು [FIR: 104430006202600020] ದಾಖಲಾಗಿದೆ. ಮುನ್ನಾ ಭಾಯ್ (A7) ಸದ್ಯ ತಲೆಮರೆಸಿಕೊಂಡಿದ್ದಾನೆ.",
-                citations=["104430006202600020"]
-            )
+            
+        return ChatResponse(
+            text=text,
+            citations=[c.CrimeNo]
+        )
+        
+    else:
+        if lang == 'EN':
+            text = f"Case does not exist in the database."
         else:
-            return ChatResponse(
-                text="ಮಾಹಿತಿ ಕೇಂದ್ರ: ಯಾವುದೇ ಮಾಹಿತಿ ದೊರೆತಿಲ್ಲ. 'ಕೋರಮಂಗಲ ಎಟಿಎಂ' ಅಥವಾ 'ಜಯನಗರ ಕಳ್ಳತನ' ಎಂದು ಕೇಳಿ.",
-                citations=[]
-            )
+            text = f"ಅಂತಹ ಪ್ರಕರಣವು ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಅಸ್ತಿತ್ವದಲ್ಲಿಲ್ಲ."
+        return ChatResponse(
+            text=text,
+            citations=[]
+        )
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
