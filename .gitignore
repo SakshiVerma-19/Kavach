@@ -42,3 +42,7 @@ next-env.d.ts
 
 # zoho catalyst
 /backend/lib/
+
+# developer agent config files
+AGENTS.md
+CLAUDE.md

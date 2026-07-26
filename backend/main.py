@@ -1,9 +1,10 @@
 import os
 import sys
-# Include vendor library path
-lib_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
-if os.path.exists(lib_path):
-    sys.path.insert(0, lib_path)
+# Include vendor library path only in hosted Catalyst environment (where Linux binaries are used)
+if os.getenv("X_ZOHO_CATALYST_LISTEN_PORT"):
+    lib_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
+    if os.path.exists(lib_path):
+        sys.path.insert(0, lib_path)
 
 import uvicorn
 from fastapi import FastAPI, Depends, HTTPException, status
@@ -24,14 +25,15 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Enable CORS for frontend (Next.js runs on port 3000)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"], 
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Enable CORS for frontend only in local development (Catalyst Gateway handles CORS in production)
+if not os.getenv("X_ZOHO_CATALYST_LISTEN_PORT"):
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"], 
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 # PYDANTIC MODEL SCHEMAS
 class LoginRequest(BaseModel):
@@ -361,7 +363,7 @@ def handle_chat_query(request: ChatRequest, db: Session = Depends(get_db)):
     seed_database(db)
     import re
     query = request.query.lower()
-    lang = request.language
+    lang = request.language.upper()
     
     # 1. Parse Case ID, CaseNo, or CrimeNo
     crime_no_match = re.search(r'\b\d{10,18}\b', query)

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useCrimeStore, UserRole } from '@/app/store/useCrimeStore';
+import { useCrimeStore, UserRole, getApiBaseUrl } from '@/app/store/useCrimeStore';
 import { Lock, User, ShieldAlert, Eye, EyeOff, Radio } from 'lucide-react';
 
 export default function LoginPortal() {
@@ -39,7 +39,7 @@ export default function LoginPortal() {
 
     try {
       // 1. Attempt to authenticate against the Python FastAPI backend
-      const response = await fetch('https://kavach-backend-50044340370.development.catalystappsail.in/api/auth/login', {
+      const response = await fetch(`${getApiBaseUrl()}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

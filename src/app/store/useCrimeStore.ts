@@ -61,6 +61,15 @@ const INITIAL_MESSAGES: ChatMessage[] = [
   }
 ];
 
+export const getApiBaseUrl = () => {
+  if (typeof window !== 'undefined') {
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      return 'http://localhost:8000';
+    }
+  }
+  return 'https://kavach-backend-50044340370.development.catalystappsail.in';
+};
+
 export const useCrimeStore = create<CrimeStore>((set) => ({
   role: 'Investigator',
   language: 'EN',
@@ -80,7 +89,7 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
   cases: [],
   fetchCases: async () => {
     try {
-      const response = await fetch('https://kavach-backend-50044340370.development.catalystappsail.in/api/cases');
+      const response = await fetch(`${getApiBaseUrl()}/api/cases`);
       if (response.ok) {
         const data = await response.json();
         set({ cases: data });

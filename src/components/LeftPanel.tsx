@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useCrimeStore } from '@/app/store/useCrimeStore';
+import { useCrimeStore, getApiBaseUrl } from '@/app/store/useCrimeStore';
 import { queryMockLLM } from '@/data/mockLLM';
 import { maskPII } from '@/data/crimeDatabase';
 import { Mic, MicOff, Volume2, VolumeX, Send, FileText, Globe, Trash2, Info, X } from 'lucide-react';
@@ -132,7 +132,7 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
     if (!textToSend) setInput('');
 
     try {
-      const response = await fetch('https://kavach-backend-50044340370.development.catalystappsail.in/api/chat', {
+      const response = await fetch(`${getApiBaseUrl()}/api/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -232,8 +232,11 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
       doc.text(senderPrefix, 14, y);
       
       doc.setFont("helvetica", "normal");
-      const textToRender = isAnalyst ? maskPII(msg.text) : msg.text;
-      const splitText = doc.splitTextToSize(textToRender, 180);
+      let textToRender = isAnalyst ? maskPII(msg.text) : msg.text;
+      // Strip out markdown bold/italic asterisks
+      textToRender = textToRender.replace(/\*\*/g, '').replace(/\*/g, '');
+      
+      const splitText = doc.splitTextToSize(textToRender, 158);
       doc.text(splitText, 38, y);
       y += (splitText.length * 5) + 3;
     });
