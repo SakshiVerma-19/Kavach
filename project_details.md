@@ -43,12 +43,13 @@ Traditional crime records management systems in law enforcement face several acu
 
 ### 1. Conversational Crime Intelligence Engine
 - **Bilingual NLP Understanding:** Fully localized conversational parser supporting natural language text and speech queries in both **English** and **Kannada (ಕನ್ನಡ)**.
+- **Regex/keyword retrieval, NOT an LLM:** `POST /api/chat` lowercases input and applies `\b\d{10,18}\b` (18-digit CrimeNo `LIKE %…%`) and `\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d{1,15})\b` (case-ID **length-capped to 15 digits** so arbitrarily long digit strings can't overflow SQLite's 64-bit integer and trigger HTTP 500; `int()` on the capped string is always safe), plus in-Python substring matching on accused/victim names, stations, `CrimeMajorHead`/`CrimeMinorHead`, `BriefFacts`; returns one fixed-format record. No SQL is generated from user input (SQLAlchemy bound parameters).
 - **Multimodal Web Speech Integration:**
   - **Speech-to-Text (STT):** Enables field officers to dictate hands-free queries through microphone input.
   - **Text-to-Speech (TTS):** Automatically speaks back case intelligence summaries and critical suspect warnings with language-specific pronunciation and clearance-aware PII scrubbing.
 - **Dynamic Case Report Synthesis:** Queries such as *"explain case no 1"* or *"show cases registered at Koramangala"* generate structured intelligence dossiers detailing case status, registration dates, complainant profiles, accused rosters, and modus operandi.
 - **Interactive Citation Badges:** AI outputs embed interactive FIR tokens (e.g., `[FIR: 104430006202600001]`). Clicking a token directly synchronizes the visual workspace (focusing the graph node, positioning the GIS map, and opening the right-panel dossier).
-- **Dual-Mode Offline Resilience:** If the primary FastAPI backend is offline, the client seamlessly routes queries through an embedded mock LLM knowledge engine without disrupting the user experience.
+- **Dual-Mode Offline Resilience:** If the primary FastAPI backend is offline, the client routes queries through a local **rule-based** fallback (`queryOfflineFallback` in `src/data/offlineFallback.ts`). **This is not an LLM** and not a database router: it applies regexes + keyword checks over in-browser cases and returns hardcoded responses. The `POST /api/chat` backend is likewise non-LLM regex/keyword retrieval, and now requires a signed `Authorization: Bearer` token.
 
 ### 2. Physics-Simulated Entity Network Graph
 - **Custom Verlet Force Simulation:**
@@ -76,6 +77,7 @@ Traditional crime records management systems in law enforcement face several acu
   - **Severity:** Heinous vs. Non-Heinous classifications.
   - **Temporal Windows:** Diurnal filtering differentiating between `Day` offenses (06:00 – 18:00) and `Night` offenses (18:00 – 06:00).
 - **Map-to-Dossier Bidirectional Linkage:** Clicking any coordinate pin highlights the corresponding case file in the Right Panel and cites it in the Left Panel chat.
+- **XSS-safe Leaflet Popups:** popup strings are built with every data-derived value **HTML-escaped** (`& < > " '` → entities; `escapeHtml` in `src/components/SpatialMap.tsx`); hardcoded `color`/`style` are constants; PII-masked for Analyst.
 
 ### 4. Interactive Financial Trail Forensics (Money Trail)
 - **Visual Fund Dispersion:** High-performance horizontal panning interface tracing layered financial transactions across multi-hop laundering chains.
@@ -108,10 +110,15 @@ Traditional crime records management systems in law enforcement face several acu
   2. `Analyst`: Intelligence researchers analyzing aggregate trends, crime graphs, and syndicates; all PII is automatically redacted.
   3. `Supervisor`: Police Inspectors and ACPs overseeing case clearance rates, IO allocations, and arrest workflows.
   4. `Policymaker`: Commissioners and Ministry officials evaluating macro resource allocation, departmental policy, and hot zones.
-- **Automated PII Sanitization Engine:**
-  - Phone Number Masking: `+91 98452 10924` ➔ `+91 98*** ****4`
-  - Bank Account Number Masking: `20194837493` ➔ `2019****7493`
-  - Active across visual components, text-to-speech audio streams, and downloaded case reports.
+- **Server-Side Role Enforcement + Signed Tokens:**
+  - `POST /api/auth/login` issues a **signed HS256 (JWT-compatible) token** carrying `sub`, `name`, `role`, `iat`, `exp` (`backend/security.py`, HMAC-SHA256, secret `KAVACH_SECRET_KEY`, TTL `KAVACH_TOKEN_TTL_SECONDS`, no third-party JWT library).
+  - `GET /api/cases` and `POST /api/chat` require `Authorization: Bearer <token>`; the role is verified from the token (constant-time signature check, expiry check, role membership check) and enforced **in a FastAPI dependency** (`Depends(require_role(...))`), never from client-supplied state. `401` missing/invalid/expired, `403` insufficient role. Login rejects unknown roles (`403`) and bad credentials/role/passkey (`401`).
+  - The client cannot self-assign a role; `setRole` was removed, `role` is rendering-only.
+- **Automated PII Sanitization Engine (server-side + client defense-in-depth):**
+  - Phone Number Masking: `+91 98452 10924` ➔ `+91 98*** *****`
+  - Bank Account Number Masking: `20194837493` ➔ `2019****493`
+  - Person-name fields masked (`AccusedName`, `VictimName`, `ComplainantName`, `IO`, …); known + collected names scrubbed inside free text; phones + standalone 11-digit accounts scrubbed inside `BriefFacts`/`ModusOperandi`/chat text.
+  - Applied **server-side for `Analyst`** in `/api/cases` and `/api/chat` (`backend/pii.py`), re-applied client-side across visual components, text-to-speech audio streams, and downloaded case reports.
 - **Official Case Dossier PDF Generation:** One-click generation of court-admissible dossiers via `jspdf`, including classification banners, active scenario briefings, chat summaries, and timestamps.
 
 ---
@@ -153,7 +160,7 @@ KAVACH incorporates three high-fidelity synthetic scenarios modeled after active
 
 ## 🗄️ Relational Database Schema Model
 
-The backend leverages an SQLite relational database (`backend/kavach.db`) structured to match the official Karnataka Police FIR and Crime and Criminal Tracking Network & Systems (CCTNS) standards:
+The backend leverages an SQLite relational database (`backend/kavach.db`) structured to match the official Karnataka Police FIR and Crime and Criminal Tracking Network & Systems (CCTNS) standards. The shipped `kavach.db` contains **50 `CaseMaster` rows**; if the table is empty, `seed_database()` auto-seeds synthetic cases, and `backend/import_all_sheets.py` can rebuild the DB from `dataset/police_synthetic_data.xlsx`. The browser fallback `MOCK_FIR_DATABASE` builds 58 cases. Case counts differ by mode — read `cases.length`, don't hardcode a number.
 
 ### 1. `CaseMaster` (Primary FIR Registry)
 - `CaseMasterID` (INTEGER, PK): Internal surrogate identifier.
@@ -262,7 +269,7 @@ The portal implements strict clearance-based authentication with pre-seeded pers
 └───────────┴──────────────────┴──────────────┴──────────────┴───────────┘
 ```
 
-> **PII Masking Verification:** When logging in with `KGID-1002` (Analyst), observe how suspect phone numbers and bank accounts are automatically masked (`+91 98*** ****4`) in the right-side dossier, the AI chat responses, and any generated PDF reports.
+> **PII Masking Verification:** When logging in with `KGID-1002` (Analyst), observe how suspect phone numbers and bank accounts are automatically masked (`+91 98*** *****`) in the right-side dossier, the AI chat responses, and any generated PDF reports. Masking is enforced **server-side** in `/api/cases` and `/api/chat` for the `Analyst` role (from the signed token) and re-applied client-side.
 
 ---
 

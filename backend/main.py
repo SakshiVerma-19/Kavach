@@ -15,6 +15,8 @@ from pydantic import BaseModel
 from typing import List, Optional
 import models
 from database import engine, Base, get_db
+from security import require_role, VALID_ROLES, create_access_token, CurrentUser
+from pii import mask_for_user, mask_known_names, mask_pii_text
 
 # Initialize database tables
 Base.metadata.create_all(bind=engine)
@@ -45,6 +47,14 @@ class UserProfile(BaseModel):
     name: str
     badgeId: str
     role: str
+
+class TokenResponse(BaseModel):
+    """Returned by /api/auth/login; carries a signed HS256 access token."""
+    name: str
+    badgeId: str
+    role: str
+    access_token: str
+    token_type: str = "bearer"
 
 class ChatRequest(BaseModel):
     query: str
@@ -188,7 +198,8 @@ def seed_database(db: Session):
     db.add(models.ChargesheetDetails(CaseMasterID=case20.CaseMasterID, csdate=datetime.now(), cstype="Chargesheet", IO="Inspector Prasad"))
     db.commit()
 
-    # Generate 52 additional records to hit 55+ cases in SQL DB
+    # Generate 52 additional records (3 curated + 52 generated = 55 total)
+    # only when the table is empty; the shipped kavach.db already has 50.
     stations_list = [
         "Koramangala Police Station", "Indiranagar Police Station", 
         "Jayanagar Police Station", "Whitefield Police Station", 
@@ -245,24 +256,41 @@ def seed_database(db: Session):
 # API ROUTER ENDPOINTS
 # ----------------------------------------------------
 
-@app.post("/api/auth/login", response_model=UserProfile)
+@app.post("/api/auth/login", response_model=TokenResponse)
 def login(request: LoginRequest):
     badge_id = request.badgeId.upper()
     user = MOCK_USERS.get(badge_id)
     
-    if user and user["password"] == request.password and user["role"] == request.role:
-        return UserProfile(
-            name=user["name"],
-            badgeId=badge_id,
-            role=user["role"]
+    if not (user and user["password"] == request.password and user["role"] == request.role):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="AUTHORIZATION DENIED: Invalid credentials, clearance level, or passkey mismatch"
         )
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="AUTHORIZATION DENIED: Invalid credentials, clearance level, or passkey mismatch"
+    if user["role"] not in VALID_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="AUTHORIZATION DENIED: unknown clearance role",
+        )
+    # Issue a signed token. The role inside the token (not any client-supplied
+    # value) is what `require_role` checks on subsequent requests.
+    token = create_access_token(
+        badge_id=badge_id,
+        role=user["role"],
+        name=user["name"],
+    )
+    return TokenResponse(
+        name=user["name"],
+        badgeId=badge_id,
+        role=user["role"],
+        access_token=token,
+        token_type="bearer",
     )
 
 @app.get("/api/cases")
-def get_cases(db: Session = Depends(get_db)):
+def get_cases(
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(require_role()),  # any valid signed role; role enforced server-side
+):
     # Auto-seed if empty
     seed_database(db)
     
@@ -355,10 +383,15 @@ def get_cases(db: Session = Depends(get_db)):
             } if c.chargesheet else None
         })
         
-    return result
+    # Server-side PII masking for PII-masked roles (Analyst); raw for other roles.
+    return mask_for_user(result, mask=user.is_analyst)
 
 @app.post("/api/chat", response_model=ChatResponse)
-def handle_chat_query(request: ChatRequest, db: Session = Depends(get_db)):
+def handle_chat_query(
+    request: ChatRequest,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(require_role()),  # signed token + role checked server-side
+):
     # Auto-seed if empty
     seed_database(db)
     import re
@@ -366,8 +399,12 @@ def handle_chat_query(request: ChatRequest, db: Session = Depends(get_db)):
     lang = request.language.upper()
     
     # 1. Parse Case ID, CaseNo, or CrimeNo
+    # Case-ID regex has a LENGTH CAP (\d{1,15}) so an arbitrarily long digit
+    # string can't be turned into a huge int and crash SQLite (OverflowError ->
+    # HTTP 500). 15 digits is far below SQLite's 64-bit integer ceiling and
+    # CaseMasterIDs are small; `int()` on a capped string is always safe.
     crime_no_match = re.search(r'\b\d{10,18}\b', query)
-    case_id_match = re.search(r'\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d+)\b', query)
+    case_id_match = re.search(r'\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d{1,15})\b', query)
     
     matched_cases = []
     
@@ -472,8 +509,18 @@ def handle_chat_query(request: ChatRequest, db: Session = Depends(get_db)):
                 f"**ಸಂಕ್ಷಿಪ್ತ ಮಾಹಿತಿ:**\n{c.BriefFacts}"
             )
             
+        if user.is_analyst:
+            # Server-side PII scrubbing for Analyst: phones/accounts/hardcoded
+            # names (mask_pii_text) PLUS names actually pulled from this record
+            # (complainant, victims, accused) wherever they appear.
+            scrubbed = mask_known_names(
+                mask_pii_text(text),
+                [comp_name, *victim_names, *accused_names],
+            )
+        else:
+            scrubbed = text
         return ChatResponse(
-            text=text,
+            text=scrubbed,
             citations=[c.CrimeNo]
         )
         

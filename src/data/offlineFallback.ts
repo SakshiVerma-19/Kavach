@@ -1,16 +1,18 @@
 import { MOCK_FIR_DATABASE, FIR } from './crimeDatabase';
 
-interface LLMResponse {
+interface FallbackResponse {
   text: string;
   citations: string[]; // List of CrimeNo references
 }
 
-export const queryMockLLM = (query: string, lang: 'EN' | 'KN', cases: FIR[] = MOCK_FIR_DATABASE): LLMResponse => {
+export const queryOfflineFallback = (query: string, lang: 'EN' | 'KN', cases: FIR[] = MOCK_FIR_DATABASE): FallbackResponse => {
   const lowercaseQuery = query.toLowerCase();
   
   // 1. Parse Case ID, CaseNo, or CrimeNo
+  // Case-ID regex has a LENGTH CAP (\d{1,15}) matching the backend; avoids
+  // pathological inputs. parseInt on a capped string stays a safe integer.
   const crimeNoMatch = lowercaseQuery.match(/\b\d{10,18}\b/);
-  const caseIdMatch = lowercaseQuery.match(/\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d+)\b/);
+  const caseIdMatch = lowercaseQuery.match(/\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d{1,15})\b/);
 
   let foundCase: FIR | undefined;
   let hasIdPattern = false;
@@ -23,11 +25,12 @@ export const queryMockLLM = (query: string, lang: 'EN' | 'KN', cases: FIR[] = MO
     hasIdPattern = true;
     const idStr = caseIdMatch[1];
     const idNum = parseInt(idStr, 10);
+    const safeIdNum = Number.isSafeInteger(idNum) ? idNum : -1;
     // Try CaseMasterID first
-    foundCase = cases.find(c => c.CaseMasterID === idNum);
+    foundCase = cases.find(c => c.CaseMasterID === safeIdNum);
     if (!foundCase) {
       // Try CaseNo exact, suffix, or numeric value match
-      foundCase = cases.find(c => c.CaseNo.endsWith(idStr) || c.CaseNo === idStr || parseInt(c.CaseNo, 10) === idNum);
+      foundCase = cases.find(c => c.CaseNo.endsWith(idStr) || c.CaseNo === idStr || parseInt(c.CaseNo, 10) === safeIdNum);
     }
   }
 
@@ -149,7 +152,7 @@ export const queryMockLLM = (query: string, lang: 'EN' | 'KN', cases: FIR[] = MO
 
     if (lowercaseQuery.includes('total') || lowercaseQuery.includes('number of cases') || lowercaseQuery.includes('list')) {
       return {
-        text: "Project KAVACH Database Status: The local database contains 55 active case records. There are 15 high-fidelity hand-crafted cases in Indiranagar, Jayanagar, Whitefield, and Koramangala, plus 40 generated cases. High-risk zones are concentrated around central and east transit corridors.",
+        text: `Project KAVACH Database Status: The local database contains ${cases.length} case records. High-risk zones are concentrated around central and east transit corridors.`,
         citations: ["104430006202600001", "104430006202600010", "104430006202600020"]
       };
     }

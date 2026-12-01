@@ -872,7 +872,7 @@ const BASE_FIRS: FIR[] = [
 ];
 
 // ----------------------------------------------------
-// DYNAMIC MOCK DATABASE GENERATOR (TO GET 55 TOTAL FIRS)
+// DYNAMIC MOCK DATABASE GENERATOR (TO GET 58 TOTAL FIRS: 13 base + 45 generated)
 // ----------------------------------------------------
 
 export const generateDatabase = (): FIR[] => {
@@ -896,7 +896,7 @@ export const generateDatabase = (): FIR[] => {
     { ComplainantName: "Rajamma", AgeYear: 61, Occupation: "Retired Staff", Religion: "Hindu", Caste: "Kuruba", Gender: "Female" }
   ];
 
-  // We need to generate 45 additional records (10 hand-crafted + 45 generated = 55 total)
+  // We need to generate 45 additional records (13 hand-crafted base + 45 generated = 58 total)
   let startCaseId = 40;
   for (let i = 0; i < 45; i++) {
     const station = stations[i % stations.length];

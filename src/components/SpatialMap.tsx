@@ -5,6 +5,15 @@ import { useCrimeStore } from '@/app/store/useCrimeStore';
 import { maskPII, LOCATION_COORDINATES, getScenarioCrimeNos } from '@/data/crimeDatabase';
 import L from 'leaflet';
 
+/** Escape HTML special chars for safe injection into Leaflet HTML strings. */
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export default function SpatialMap() {
   const { activeScenario, role, filters, setFilters, setSelectedFIR, cases } = useCrimeStore();
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -109,16 +118,18 @@ export default function SpatialMap() {
       const facts = isAnalyst ? maskPII(item.BriefFacts) : item.BriefFacts;
       const complainantName = isAnalyst ? maskPII(item.Complainant.ComplainantName) : item.Complainant.ComplainantName;
 
+      // Leaflet renders string popups as HTML. Escape ALL data-derived values
+      // to prevent stored-XSS via DB content; `color` is a hardcoded constant.
       const popupContent = `
         <div style="font-family: sans-serif; font-size: 11px; padding: 2px; color: #1e293b;">
           <h4 style="margin: 0 0 5px 0; color: ${color}; font-weight: bold; font-size: 12px;">
-            FIR No: ${item.CaseNo} (${item.GravityOffence})
+            FIR No: ${escapeHtml(item.CaseNo)} (${escapeHtml(item.GravityOffence)})
           </h4>
-          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Station:</strong> ${item.PoliceStation}</div>
-          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Offence:</strong> ${item.CrimeMinorHead} (${item.CrimeMajorHead})</div>
-          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Complainant:</strong> ${complainantName}</div>
+          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Station:</strong> ${escapeHtml(item.PoliceStation)}</div>
+          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Offence:</strong> ${escapeHtml(item.CrimeMinorHead)} (${escapeHtml(item.CrimeMajorHead)})</div>
+          <div style="margin-bottom: 3px; font-weight: 500;"><strong>Complainant:</strong> ${escapeHtml(complainantName)}</div>
           <div style="margin-top: 5px; color: #475569; max-height: 80px; overflow-y: auto; border-t: 1px solid #cbd5e1; pt: 5px;">
-            <strong>Facts:</strong> ${facts.slice(0, 120)}...
+            <strong>Facts:</strong> ${escapeHtml(facts.slice(0, 120))}...
           </div>
         </div>
       `;
@@ -166,7 +177,7 @@ export default function SpatialMap() {
       map.setView([12.95, 77.64], 12);
     }
 
-  }, [activeScenario, filters, role, activeOverlay]);
+  }, [activeScenario, filters, role, activeOverlay, cases, setSelectedFIR]);
 
   return (
     <div className="w-full h-full flex flex-col bg-white rounded-xl border border-slate-200 p-4 gap-4 shadow-sm">

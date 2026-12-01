@@ -35,9 +35,11 @@ interface CrimeStore {
   // Authentication States
   isAuthenticated: boolean;
   currentUser: { name: string; badgeId: string; role: UserRole } | null;
+  // Signed token issued by POST /api/auth/login; sent as `Authorization: Bearer`.
+  // Role is enforced server-side from this token, not from client state.
+  token: string | null;
 
   // Setters
-  setRole: (role: UserRole) => void;
   setLanguage: (lang: 'EN' | 'KN') => void;
   setActiveTab: (tab: 'network' | 'gis' | 'trail') => void;
   setActiveScenario: (scenarioId: number | null) => void;
@@ -47,9 +49,11 @@ interface CrimeStore {
   clearChat: () => void;
   setTtsActive: (active: boolean) => void;
   setFilters: (filters: Partial<FilterState>) => void;
-  loginUser: (badgeId: string, role: UserRole, name: string) => void;
+  loginUser: (badgeId: string, role: UserRole, name: string, token?: string | null) => void;
   logoutUser: () => void;
   resetAll: () => void;
+  /** Authorization header for FastAPI calls; empty when no signed token. */
+  authHeader: () => Record<string, string>;
 }
 
 const INITIAL_MESSAGES: ChatMessage[] = [
@@ -70,7 +74,7 @@ export const getApiBaseUrl = () => {
   return 'https://kavach-backend-50044340370.development.catalystappsail.in';
 };
 
-export const useCrimeStore = create<CrimeStore>((set) => ({
+export const useCrimeStore = create<CrimeStore>((set, get) => ({
   role: 'Investigator',
   language: 'EN',
   activeTab: 'network',
@@ -89,7 +93,9 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
   cases: [],
   fetchCases: async () => {
     try {
-      const response = await fetch(`${getApiBaseUrl()}/api/cases`);
+      const response = await fetch(`${getApiBaseUrl()}/api/cases`, {
+        headers: get().authHeader(),
+      });
       if (response.ok) {
         const data = await response.json();
         set({ cases: data });
@@ -105,8 +111,10 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
   // Auth initial state
   isAuthenticated: false,
   currentUser: null,
+  token: null,
 
-  setRole: (role) => set({ role }),
+  // NOTE: `role` is informational for rendering only. Authorization is enforced
+  // server-side from the signed token; `setRole` has been removed.
   setLanguage: (language) => set({ language }),
   setActiveTab: (activeTab) => set({ activeTab }),
   
@@ -129,7 +137,7 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
       const citeStr = citations.map(c => `[FIR: ${c}]`).join(" and ");
       introText = `Scenario 3 Initialized: Repeat Property Offenders. Investigating burglary, theft, and trespass patterns. Primary cases: ${citeStr}. Analyzing physical surveillance and suspect associations.`;
     } else {
-      introText = `Command Center Workspace reset. Viewing aggregate crime database metrics. All ${dbCases.length || 55} cases, suspects, and entities are loaded in the view.`;
+      introText = `Command Center Workspace reset. Viewing aggregate crime database metrics. All ${dbCases.length} cases, suspects, and entities are loaded in the view.`;
     }
     
     return {
@@ -177,15 +185,17 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
   setTtsActive: (ttsActive) => set({ ttsActive }),
   setFilters: (filters) => set((state) => ({ filters: { ...state.filters, ...filters } })),
   
-  loginUser: (badgeId, role, name) => set({
+  loginUser: (badgeId, role, name, token = null) => set({
     isAuthenticated: true,
     currentUser: { badgeId, role, name },
-    role: role
+    role: role,
+    token: token ?? null,
   }),
 
   logoutUser: () => set({
     isAuthenticated: false,
     currentUser: null,
+    token: null,
     activeScenario: null,
     selectedNode: null,
     selectedFIR: null,
@@ -196,6 +206,11 @@ export const useCrimeStore = create<CrimeStore>((set) => ({
       timeRange: 'all',
     }
   }),
+
+  authHeader: () => {
+    const token = get().token;
+    return token ? { Authorization: `Bearer ${token}` } : ({} as Record<string, string>);
+  },
 
   resetAll: () => set({
     activeScenario: null,

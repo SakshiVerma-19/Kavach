@@ -51,7 +51,9 @@ export default function LoginPortal() {
 
       if (response.ok) {
         const user = await response.json();
-        loginUser(user.badgeId, user.role as UserRole, user.name);
+        // Server issues a signed token; pass it through for authenticated API calls.
+        // Role stored here is for display only; enforcement is server-side.
+        loginUser(user.badgeId, user.role as UserRole, user.name, user.access_token ?? null);
         setIsLoading(false);
         return;
       } else {
@@ -71,7 +73,10 @@ export default function LoginPortal() {
       );
 
       if (user) {
-        loginUser(user.badgeId, user.role, user.name);
+        // Offline: no signed token available; server-side auth can't be reached.
+        // Role-based masking still applies client-side; server enforcement is
+        // inactive until the backend is reachable.
+        loginUser(user.badgeId, user.role, user.name, null);
       } else {
         setError("AUTHORIZATION DENIED: Invalid Badge ID, password, or role clearance.");
       }

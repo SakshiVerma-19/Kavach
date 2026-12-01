@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useCrimeStore, getApiBaseUrl } from '@/app/store/useCrimeStore';
-import { queryMockLLM } from '@/data/mockLLM';
+import { queryOfflineFallback } from '@/data/offlineFallback';
 import { maskPII } from '@/data/crimeDatabase';
 import { Mic, MicOff, Volume2, VolumeX, Send, FileText, Globe, Trash2, Info, X } from 'lucide-react';
 import jsPDF from 'jspdf';
@@ -135,7 +135,9 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
       const response = await fetch(`${getApiBaseUrl()}/api/chat`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          // Signed token; role enforced + PII masked server-side.
+          ...useCrimeStore.getState().authHeader(),
         },
         body: JSON.stringify({ query: messageText, language })
       });
@@ -143,12 +145,12 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
         const data = await response.json();
         addMessage(data.text, 'ai', data.citations);
       } else {
-        const fallback = queryMockLLM(messageText, language, cases);
+        const fallback = queryOfflineFallback(messageText, language, cases);
         addMessage(fallback.text, 'ai', fallback.citations);
       }
     } catch (error) {
-      console.warn("FastAPI chat offline. Falling back to local mock LLM.", error);
-      const fallback = queryMockLLM(messageText, language, cases);
+      console.warn("FastAPI chat offline. Falling back to local rule-based queryOfflineFallback.", error);
+      const fallback = queryOfflineFallback(messageText, language, cases);
       addMessage(fallback.text, 'ai', fallback.citations);
     }
   };
@@ -205,7 +207,7 @@ export default function LeftPanel({ isCollapsed = false }: LeftPanelProps) {
     
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    let scenarioText = "Workspace: General Database View (All 55 Case Files Loaded)";
+    let scenarioText = `Workspace: General Database View (All ${cases.length} Case Files Loaded)`;
     if (activeScenario === 1) scenarioText = "Scenario: Organized ATM Fraud Syndicate in Koramangala (Rajesh Kumar, Vikram Hegde)";
     if (activeScenario === 2) scenarioText = "Scenario: Cross-Border Cyber Shell Account Money Trail (Sanjay Dutt, Priyadh Nair)";
     if (activeScenario === 3) scenarioText = "Scenario: High-Risk Repeat Burglary Syndicate in Jayanagar (Munna Bhai)";

@@ -58,7 +58,7 @@ KAVACH is constructed on a decoupled, resilient two-tier architecture designed f
 │   │         └───────────────────────┼─────────────────────┘        │   │
 │   │                                 │                              │   │
 │   │                 Zustand 5 Reactive State Store                 │   │
-│   │           (Dual Mode: Live API / Local Mock Engine)            │   │
+│   │           (Dual Mode: Live API / Local Rule-Based Fallback)     │   │
 │   └─────────────────────────────────┬──────────────────────────────┘   │
 └─────────────────────────────────────┼──────────────────────────────────┘
                                       │ HTTP / REST
@@ -70,7 +70,7 @@ KAVACH is constructed on a decoupled, resilient two-tier architecture designed f
 │   │  Endpoints:                                                    │   │
 │   │  • POST /api/auth/login  (Clearance Verification)              │   │
 │   │  • GET  /api/cases       (Relational FIR Data Engine)          │   │
-│   │  • POST /api/chat        (Natural Language / Multilingual NLP) │   │
+│   │  • POST /api/chat        (Regex/keyword retrieval; no LLM)     │   │
 │   └────────────────────────────────┬───────────────────────────────┘   │
 │                                    │ SQLAlchemy 2.0 ORM                │
 │                                    ▼                                   │
@@ -93,11 +93,13 @@ KAVACH is constructed on a decoupled, resilient two-tier architecture designed f
   - `Analyst`: Advanced trends and analytics with automated privacy redactions.
   - `Supervisor`: Multi-jurisdictional oversight and officer accountability logs.
   - `Policymaker`: High-level aggregated statistics and strategic crime heatmaps.
-- **Automated PII Obfuscation:** Masks Personally Identifiable Information (such as phone numbers `+91 98452 10924` ➔ `+91 98*** ****4` and bank account numbers `20194837493` ➔ `2019****7493`) in real-time across UI components, TTS readouts, and generated PDF reports whenever an Analyst is authenticated.
-- **Fail-Safe Offline Auth:** Automatic fallback to local authentication rules if the backend service is temporarily unreachable.
+- **Server-side role enforcement + signed token:** `POST /api/auth/login` issues a **signed HS256 token** (JWT-compatible, `KAVACH_SECRET_KEY`, expiry `KAVACH_TOKEN_TTL_SECONDS`, no third-party JWT lib). `GET /api/cases` and `POST /api/chat` require `Authorization: Bearer <token>` and check the role **in a FastAPI dependency** (`Depends(require_role(...))`); the role is read from the verified token, not from client state. `401` for missing/invalid/expired token, `403` for insufficient role. The frontend no longer exposes `setRole`; `role` is informational for rendering only.
+- **Automated PII Obfuscation (server-side + client defense-in-depth):** for `Analyst`, PII is masked **server-side** in `/api/cases` and `/api/chat` responses: `/api/cases` recursively applies `mask_pii_obj`; `/api/chat` applies `mask_pii_text` + `mask_known_names`. `PhoneNo` → `+91 98*** *****`, standalone 11-digit account numbers → `2019****493`, person-name fields → `R****h K***r`, and known/collected names scrubbed inside `BriefFacts`/`ModusOperandi`/chat text. Example: phone `+91 98452 10924` → `+91 98*** *****`. The browser re-applies `maskPII` for Analyst and masks across UI components, TTS readouts, and generated PDF reports. Other roles receive unmasked data. (The client `maskPII` alone only matched `+91 XX XXX XXXXX`, 11-digit, and a hardcoded 10-name list, and could not mask shipped `+91 9XXXXXXXXX`; server masking closes that gap.)
+- **Fail-Safe Offline Auth:** when the backend is unreachable, login falls back to a local `fallbackUsers` table and `GET /api/cases`/`POST /api/chat` fall back to local rule-based data; **offline there is no server to enforce roles or masking server-side** (client `maskPII` still applies; no signed token is issued).
 
 ### 2. Conversational Crime Intel Chat (Bilingual STT/TTS)
-- **Natural Language Parsing:** Query by FIR number, sequential Case ID, 18-digit Crime Number, suspect name, victim name, or station jurisdiction (e.g., *"explain case no 1"*, *"show cases involving Vikram Hegde"*).
+- **Natural-Language Retrieval (NOT natural-language-to-SQL; no LLM):** `POST /api/chat` lowercases the query and applies regexes — `\b\d{10,18}\b` (18-digit CrimeNo `LIKE %...%`) and `\b(?:case|fir|master|id|pratishtha|record)\s*(?:no|num|id)?\.?\s*:?\s*#?\s*(\d{1,15})\b` (case-ID length-capped to 15 digits) — plus in-Python substring matching on accused/victim names (`len>3`), station names, `CrimeMajorHead`/`CrimeMinorHead`, and `BriefFacts`; then returns **one** fixed-format record. Query by FIR number, sequential Case ID, 18-digit Crime Number, suspect name, victim name, or station jurisdiction (e.g., *"explain case no 1"*, *"show cases involving Vikram Hegde"*). No SQL is generated from the query; SQLAlchemy uses bound parameters. 
+  - **Offline fallback:** if `POST /api/chat` fails, `queryOfflineFallback()` in `src/data/offlineFallback.ts` runs **client-side**; it is **not an LLM** and not a database router — it applies the same regexes + keyword checks over in-browser cases and returns **hardcoded** responses. Nothing here calls a model.
 - **Multilingual Support:** Seamless switching between **English (EN)** and **Kannada (KN)** with native localization of case briefs and intelligence dossiers.
 - **Web Speech Integration:**
   - **Speech-to-Text (STT):** Microphone input enables hands-free voice querying for field investigators.
@@ -120,6 +122,7 @@ KAVACH is constructed on a decoupled, resilient two-tier architecture designed f
 ### 4. Spatial GIS Mapping & Threat Prediction
 - **Interactive Mapping:** Powered by [Leaflet](https://leafletjs.com/) with CartoDB Positron vector tiles centered over Bengaluru Metropolitan Police zones.
 - **Crime Hotspot Polygons:** Dynamic threat perimeter circles indicating geographic density and risk areas.
+- **XSS-safe Leaflet popups:** every data-derived value in popup HTML is HTML-escaped (`& < > " '`, `escapeHtml` in `src/components/SpatialMap.tsx`); PII-masked for `Analyst`.
 - **Multi-Dimensional Geospatial Filters:**
   - Crime Category / Major Head
   - Severity level (`Heinous` vs. `Non-Heinous`)
@@ -161,7 +164,9 @@ KAVACH includes three curated scenarios modeling complex real-world organized cr
 
 ## 🗄️ Relational Database Schema
 
-The SQLite backend database (`backend/kavach.db`) conforms to the official Karnataka State Police FIR specification:
+The SQLite backend database (`backend/kavach.db`) conforms to the official Karnataka State Police FIR specification.
+
+**Case counts differ by mode; don't hardcode a number.** The shipped `backend/kavach.db` contains **50 `CaseMaster` rows**. If the table is empty, auto-seed in `backend/main.py` `seed_database()` inserts synthetic cases instead; `backend/import_all_sheets.py` builds a separate **50**-case DB from `dataset/police_synthetic_data.xlsx`. The browser fallback `MOCK_FIR_DATABASE` (`src/data/crimeDatabase.ts`) builds **58** cases (13 hand-crafted + 45 generated, `Math.random()` coordinates regenerated per load). UI/doc strings read `cases.length`; the offline `queryOfflineFallback` reads `cases.length`.
 
 ```mermaid
 erDiagram
@@ -351,9 +356,9 @@ Use any of the pre-seeded law enforcement clearance credentials below on the Com
 
 | Method | Endpoint | Description |
 |:---|:---|:---|
-| `POST` | `/api/auth/login` | Validates badge ID, clearance role, and passkey. |
-| `GET` | `/api/cases` | Returns all relational FIR cases including accused, victims, complainants, and arrest records. Automatically seeds database if empty. |
-| `POST` | `/api/chat` | Bilingual conversational query engine parsing natural language queries (English/Kannada) against FIR data with citation extraction. |
+| `POST` | `/api/auth/login` | Validates badge ID, clearance role, and passkey; returns `{name, badgeId, role, access_token, token_type}` — a **signed HS256 token**. |
+| `GET` | `/api/cases` | **Requires `Authorization: Bearer <token>`.** Returns relational FIR cases incl. accused, victims, complainants, arrest records; **PII-masked for `Analyst`.** Auto-seeds if empty. |
+| `POST` | `/api/chat` | **Requires `Authorization: Bearer <token>`.** Regex/keyword (non-LLM) bilingual query → one fixed-format FIR + `[FIR]` citation; **PII-masked for `Analyst`.** |
 | `GET` | `/docs` | Interactive Swagger UI API explorer. |
 | `GET` | `/redoc` | Interactive ReDoc documentation. |
 
