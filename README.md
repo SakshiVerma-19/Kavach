@@ -13,30 +13,6 @@ By bridging relational police databases (FIR records, arrest records, chargeshee
 
 ---
 
-## 📑 Table of Contents
-
-- [System Architecture](#-system-architecture)
-- [Key Features & Capabilities](#-key-features--capabilities)
-  - [1. Role-Based Access Control (RBAC) & PII Protection](#1-role-based-access-control-rbac--pii-protection)
-  - [2. Conversational Crime Intel Chat (Bilingual STT/TTS)](#2-conversational-crime-intel-chat-bilingual-stttts)
-  - [3. Entity Network Graph Workspace](#3-entity-network-graph-workspace)
-  - [4. Spatial GIS Mapping & Threat Prediction](#4-spatial-gis-mapping--threat-prediction)
-  - [5. Interactive Financial Forensics (Money Trail)](#5-interactive-financial-forensics-money-trail)
-  - [6. Criminological Decision Support & XAI](#6-criminological-decision-support--xai)
-  - [7. Official Case Dossier PDF Export](#7-official-case-dossier-pdf-export)
-- [Pre-Seeded Tactical Crime Scenarios](#-pre-seeded-tactical-crime-scenarios)
-- [Relational Database Schema](#-relational-database-schema)
-- [Tech Stack](#-tech-stack)
-- [Getting Started & Installation](#-getting-started--installation)
-  - [Prerequisites](#prerequisites)
-  - [Backend Setup (FastAPI)](#backend-setup-fastapi)
-  - [Frontend Setup (Next.js)](#frontend-setup-nextjs)
-- [Pre-Configured Test Credentials](#-pre-configured-test-credentials)
-- [API Documentation](#-api-documentation)
-- [Cloud Deployment (Zoho Catalyst)](#-cloud-deployment-zoho-catalyst)
-
----
-
 ## 🏛️ System Architecture
 
 KAVACH is constructed on a decoupled, resilient two-tier architecture designed for continuous operation in both high-connectivity command centers and field environments with intermittent connectivity:
